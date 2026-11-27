@@ -219,3 +219,5 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+# Method comparison run records
+method_comparison/results/
