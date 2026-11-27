@@ -18,6 +18,7 @@ $destination = @{
     "mission_manager" = "simplified_ship"
     "ship"            = "ship"
     "env_loads"       = "env_loads"
+    "complex_ship"    = "complex_ship"
 }
 foreach ($folder in $destination.Keys) {
     $out = Join-Path $PSScriptRoot "fmus\win64\$($destination[$folder])"

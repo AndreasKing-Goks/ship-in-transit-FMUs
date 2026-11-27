@@ -19,10 +19,17 @@ start values as the Python FMUs, so they can replace them by changing the `.fmu`
 | `ship/SimpleCollisionAvoidanceReversed` | `FMU_scripts/ship/simple_collision_avoidance_fmu_reversed.py`  | `ship/`                  |
 | `env_loads/WindModel`                   | `FMU_scripts/env_loads/wind_model_fmu.py`                      | `env_loads/`             |
 | `env_loads/SurfaceCurrentModel`         | `FMU_scripts/env_loads/surface_current_model_fmu.py`           | `env_loads/`             |
+| `complex_ship/CollisionAvoidanceCOLREGS`  | `FMU_scripts/complex_ship/collision_avoidance_colregs_fmu.py`  | `complex_ship/`          |
+| `complex_ship/HeadingOffsetAutopilot`     | `FMU_scripts/complex_ship/heading_offset_autopilot_fmu.py`     | `complex_ship/`          |
+| `complex_ship/ScaledShaftSpeedController` | `FMU_scripts/complex_ship/shaft_speed_controller_fmu.py`       | `complex_ship/`          |
 
 The Python Autopilot, Rudder, ShipModel and MissionManager in `FMUs/ship/` are built from the same
 scripts as the ones in `FMUs/simplified_ship/`, so the own ship can use the C++ FMUs in
 `FMUs_cpp/simplified_ship/` for them.
+
+The Python `complex_ship` shaft speed controller is called `ShaftSpeedController`. Its C++ version is called
+`ScaledShaftSpeedController`, since the model name comes from the folder name and `ship/ShaftSpeedController`
+already exists.
 
 The FMUs are FMI 2.0 Co-Simulation, with binaries for Windows (win64) and Linux (linux64). The Linux binaries
 are built on AlmaLinux 9. They run on other Red Hat 9 based systems (like Rocky Linux 9) and on Linux systems with
