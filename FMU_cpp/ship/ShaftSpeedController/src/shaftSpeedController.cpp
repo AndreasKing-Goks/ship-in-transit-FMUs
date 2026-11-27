@@ -86,11 +86,10 @@ double MODEL_IDENTIFIER::map_speed_to_rpm(double desired_ship_speed, double shaf
     double dr = rpm_lin[idx + 1] - rpm_lin[idx];                                   // Get the change of shaft speed
     double a  = dr / dv;                                                           // Get the rate of rpm change w.r.t. change of ship speed
 
-    // Get the feed forward rpm (from linear mapping)
-    // Formula: a [rpm/(m/s)] * desired_ship_speed [m/s] + shaft_speed_floor_rpm [rpm]
-    // rpm_cmd_ff = a * desired_ship_speed + shaft_speed_floor_rpm
-    double rpm_cmd_ff = a + shaft_speed_floor_rpm;
-    return rpm_cmd_ff;
+    // Get the feed forward rpm by interpolating the testing data within that segment,
+    // not below the floor shaft speed
+    double rpm_cmd_ff = rpm_lin[idx] + a * (vq - v_lin[idx]);
+    return std::max(rpm_cmd_ff, shaft_speed_floor_rpm);
 }
 
 void MODEL_IDENTIFIER::do_step(double current_time, double step_size)

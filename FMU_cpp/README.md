@@ -28,8 +28,7 @@ The FMUs are FMI 2.0 Co-Simulation, with binaries for Windows (win64) and Linux 
 are built on AlmaLinux 9. They run on other Red Hat 9 based systems (like Rocky Linux 9) and on Linux systems with
 glibc 2.35 or newer.
 
-The C++ models copy the Python behaviour exactly. `ShaftSpeedController` uses `a + floor` as feedforward on
-purpose (the `a * speed + floor` line is commented out).
+The C++ models copy the Python behaviour exactly.
 
 `MissionManagerAST` keeps its waypoint lists in `std::vector`s. They are not saved with the FMU state.
 Its `messages` output is the same text as in Python where possible.
