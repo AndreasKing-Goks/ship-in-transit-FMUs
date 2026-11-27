@@ -36,7 +36,7 @@ reset_max_attempts: 20                 # cases tried at reset until a target shi
 # Asked at the same moments as AST. Draws are kept inside the limits above.
 # ---------------------------------------------------------------------------
 random_disturbance_distribution: normal
-scope_angle_mean: null                 # [deg] to be set
-scope_angle_std: null                  # [deg] to be set
-scope_length_mean: null                # [m] to be set
-scope_length_std: null                 # [m] to be set
+scope_angle_mean: 0.0                  # [deg] middle of the range
+scope_angle_std: 10.0                  # [deg] limits at 3 std
+scope_length_mean: 4250.0              # [m] middle of the range
+scope_length_std: 1083.0               # [m] limits at 3 std
