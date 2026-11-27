@@ -15,76 +15,42 @@ This fixes the simulation setup and search parameters that every test method in 
 | 5   | Monte Carlo (MC)                                    | random                                                                                                                                      | none                                          |
 | (6) | Random starts + random admissible disturbances      | random                                                                                                                                      | random, within the AST limits (**undecided**) |
 
-Key comparisons: 2 vs 3, 2 vs 4, and 1+2 vs 5.
+"No disturbances" means no intermediate-waypoint disturbances.
 
-"No disturbances" means no intermediate-waypoint disturbances. Wind and current are the same in all groups.
+### Comparisons
+
+| #        | Question that is being answered                                                            |
+|----------|--------------------------------------------------------------------------------------------|
+| 1 vs 5   | Does Sobol + BO outperform MC?                                                             |
+| 2 vs 3   | Does GP-guided encounter selection improve AST?                                            |
+| 2 vs 4   | Is AST better at finding critical disturbances than random sampling?                       |
+| 2 vs 5   | Does the complete framework outperform a non-adaptive benchmark?                           |
+| 4 vs (6) | Does GP-guided encounter selection still beat random starts when disturbances are present? |
+
 
 ## 2. File layout
 
 ```
 method_comparison/
-  README.md              this file
-  config/                configuration files
+  README.md                    this file
+  config/                      configuration files
+  plotting/                    plot functions and the figure style
+  results/                     run records, one file per group and seed (not in git)
+  simulation_groups/           one folder per simulation group
+    g1_sobol_bo_and_none/      group 1: Sobol + BO, no disturbances
+    g2_gp_and_ast/             group 2: GP-selected starts + AST
+    g3_random_and_ast/         group 3: random starts + AST
+    g4_gp_and_random/          group 4: GP-selected starts + random disturbances
+    g5_mc_and_none/            group 5: MC, no disturbances
+  utils/                       shared helpers (score.py: run score and failure mode)
 ```
 
-## 3. Open decisions
-
-1. **Seed scheme:** we need to decide on a scheme for case sampling, trafficgen and the
-   wind/current FMUs to ensure reproducibility.
-   - All wind and current FMUs use the same seed at the moment.
-   - No seed for bank generation. Does not matter in practice if the same bank is re-used.
-   - Not sure if the AST train/test split and training use a seed.
-2. **Run score definition:** currently the score is the mean over target ships
-   of −ln(1 + d − 100), with d the final distance. Two problems:
-   - **Final distance:** most runs end when the own ship reaches its end
-     waypoint, often long after the encounter. A close pass that stays above
-     100 m then scores as very safe.
-   - **Mean over ships:** a far-away ship hides a near miss on the other.
-   
-   Proposal: score = 0 if d_min < 100, else −ln(1 + d_min − 100), with d_min the closest the own ship
-   gets to any target ship over the whole run.
-3. **Ties in the score:** when an own-ship failure and a target-ship end event
-   happen at the same step, main gives the distance score instead of 0. I would expect 
-   a value to be 0 in this case.
-4. **Group 4 sampling:** how angle and length are drawn within the limits
-   (e.g. uniform), and when changes are triggered.
-5. **Encounter type in BO:** handle it as a categorical dimension, or run one
-   GP per type pair?
-6. **Wind and current:** their mean inputs are never set, only the initial values, so the means decay to 0. Seed 0 also gives the same noise in every run.
-   How do we want to handle this?
-7. **Approach 6:** include it or not.
-8. **Runs per approach:** the budget N for each approach. How do we count this?
-9. **Issues on main** (for awareness):
-   - the interception reward wraps a degree difference with a radian wrap
-     (`main:EBASTv2_core/reward_function.py:332`);
-   - the current parameters match spawn_request_bank_ebastv2.pkl, but any change to the parameters would need a new bank;
-   - the current bank does not have a seed, so rerunning the code will create a new bank.
-10. **Trafficgen:** it randomly samples a meeting point within a radius, even with all other parameters fixed.
-    - That knob is hidden from BO, so it essentially behaves as noise.
-    - It does not really matter for AST or MC.
-    - We could set the radius to 0 to make trafficgen deterministic. The downside is that all samples will then be on a collision course. The upside is that the COLAV system would have to act in all simulations.
-11. **Retraining:** is the plan to retrain the AST model?
-
-| #   | Decision |
-| --- | -------- |
-| 1   |          |
-| 2   |          |
-| 3   |          |
-| 4   |          |
-| 5   |          |
-| 6   |          |
-| 7   |          |
-| 8   |          |
-| 9   |          |
-| 10  |          |
-| 11  |          |
-
-## 4. Protocol
+## 3. Protocol
 
 Basic rules to follow when running the analyses for the paper.
 
 1. **Question:** what do we want to find out?
-   ___
+   How do methods compare in identifying critical scenarios using a constrained computational budget?
 2. **Methods:** 
    See simulation groups above.
 
@@ -94,19 +60,27 @@ Basic rules to follow when running the analyses for the paper.
    - simulation setup: `method_comparison/config/simulation.yaml`
    - traffic generator settings: `method_comparison/config/encounter_settings.json`
    - hardcoded simulation parameters: `method_comparison/config/hardcoded_parameters.yaml`
-   - Perhaps a pinned version of the code
+   - Encounter types (OS has to give way to both):
+       - TS1: HO-GW
+       - TS2: CR-GW
+   - Own ship: starts at (0, 0) with heading 0° and sails at its sogMax
+     (6 m/s, `OS0` in `config/simulation.yaml`)
+   - No wind and no current
 4. **What each method may change:** methods differ only in how they pick the
    inputs below.
 
    **A. Starting encounter** (set at the start of each run)
-   - per target ship: encounter type, relative bearing (β), relative speed,
+   - per target ship: relative bearing (β), relative speed,
      vector time
-   - own ship: speed and heading
    - all values must stay inside the ranges in `config/`
 
    **B. Route disturbances** (picked during a run)
-   - per target ship: up to 5 extra waypoints, each a scope angle and a
-     scope length, inside the limits in `config/simulation.yaml`
+   - per target ship: up to 2 extra waypoints, each a scope angle (±30°) and a
+     scope length to the proposed waypoint (1000–7500 m). The limits are
+     `MISSION_MANAGER.scope_angle_max_deg` and `IW_sampling.scope_length_bounds`
+     in `config/simulation.yaml`.
+   - a new waypoint is picked each time a target ship asks for one. AST and the
+     random policy are asked at the same moments.
 
    | Group | Picks A by               | Picks B by       |
    |-------|--------------------------|------------------|
@@ -117,19 +91,25 @@ Basic rules to follow when running the analyses for the paper.
    | 5     | random                   | none             |
    | (6)   | random                   | random           |
 
-   - "random" always means the same shared sampler, so groups 3, 5 and 6 draw
-     starts from the same distribution.
    - Groups 2 and 4 use the same GP-selected starts, so 2 vs 4 only compares
      AST with random disturbances.
-
+   - "random" disturbances are drawn from a normal distribution, kept inside the
+     limits above.
 5. **Score:** how do we score one run?
-   ___
+   0 for a failed run, otherwise −ln(1 + d_min − R), with d_min the closest the
+   own ship gets to any target ship over the whole run and R the own ship's
+   collision zone radius (100 m). Computed by `utils/score.py`.
 6. **Failure:** what counts as a failure?
-   ___
-7. **Budget:** how many simulations may each method use? Does AST training count?
-   ___
+   An own-ship collision or navigation failure at any step of the run.
+7. **Budget:** how many simulations may each method use?
+   One simulation counts as one unit. AST training is not counted, and the AST
+   model is not retrained. Budget per method: TBD
 8. **Repeats and seeds:** how many times do we run each method, and with which seeds?
-   ___
-9. **What we save from each run:** inputs, seeds, score, failure flags, ___
+   One seed per method run, used by the case sampler and the random
+   disturbances. Number of repeats: TBD
+9. **What we save from each run:** one record per run in
+   `results/<group>/seed_<seed>.jsonl`, with the starting encounter, the
+   answers given to the target ships' waypoint requests, the target-ship routes
+   (start, intermediate waypoints, end), the score and the failure mode.
 10. **How we compare:** which numbers and plots do we show?
     ___
