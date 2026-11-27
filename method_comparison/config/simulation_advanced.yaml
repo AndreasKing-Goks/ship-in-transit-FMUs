@@ -1,5 +1,6 @@
-# Same as simulation.yaml, except that the own ship uses the COLREGs collision
+# Same as simulation_simple.yaml, except that the own ship uses the COLREGs collision
 # avoidance, which steers through a heading offset and a speed reduction.
+# Run with orchestrator_advanced (method_comparison/utils/orchestrators/).
 simulation:
   instanceName: Ship-Path Following Test
   stopTime: 10000

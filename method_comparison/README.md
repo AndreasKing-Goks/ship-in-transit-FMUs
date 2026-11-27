@@ -57,14 +57,16 @@ Basic rules to follow when running the analyses for the paper.
    The basic principle is to compare how these methods perform in identifying critical scenarios.
 
 3. **Same for all:** what must be the same in every group?
-   - simulation setup: `method_comparison/config/simulation.yaml`
+   - simulation setup: `method_comparison/config/simulation_simple.yaml` (simple collision
+     avoidance) or `method_comparison/config/simulation_advanced.yaml` (COLREGs collision
+     avoidance), still to be chosen
    - traffic generator settings: `method_comparison/config/encounter_settings.json`
    - hardcoded simulation parameters: `method_comparison/config/hardcoded_parameters.yaml`
    - Encounter types (OS has to give way to both):
        - TS1: HO-GW
        - TS2: CR-GW
    - Own ship: starts at (0, 0) with heading 0° and sails at its sogMax
-     (6 m/s, `OS0` in `config/simulation.yaml`)
+     (6 m/s, `OS0` in the simulation config)
    - No wind and no current
 4. **What each method may change:** methods differ only in how they pick the
    inputs below.
@@ -78,7 +80,7 @@ Basic rules to follow when running the analyses for the paper.
    - per target ship: up to 2 extra waypoints, each a scope angle (±30°) and a
      scope length to the proposed waypoint (1000–7500 m). The limits are
      `MISSION_MANAGER.scope_angle_max_deg` and `IW_sampling.scope_length_bounds`
-     in `config/simulation.yaml`.
+     in the simulation config.
    - a new waypoint is picked each time a target ship asks for one. AST and the
      random policy are asked at the same moments.
 

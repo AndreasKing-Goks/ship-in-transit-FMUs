@@ -1,5 +1,5 @@
 # Parameters that the simulation setup uses but that are hard-coded in Python.
-# Values that are already in simulation.yaml or encounter_settings.json are not repeated here.
+# Values that are already in the simulation configs or encounter_settings.json are not repeated here.
 # Units are in [brackets].
 
 # ---------------------------------------------------------------------------
@@ -11,7 +11,7 @@ beta_margin: 2.0                       # [deg] cut from each edge of the COLREG 
 vector_time_bounds: [10, 30]           # [min]
 own_ship_heading: 0.0                  # [deg]
 own_ship_start: [0.0, 0.0]             # [m] north, east
-# Own ship speed is fixed at sogMax of OS0 in simulation.yaml.
+# Own ship speed is fixed at sogMax of OS0 in the simulation configs.
 own_ship_nav_status: Under way using engine
 
 # ---------------------------------------------------------------------------
@@ -26,8 +26,8 @@ route_speed_setpoints_first: 0.0       # [m/s] route speeds are [0.0, trafficgen
 # AST route disturbances
 # Source: EBASTv2_core/env.py
 # Scope angle limit, start time, acceptance radius and the max number of
-# waypoints are in simulation.yaml (MISSION_MANAGER of TS1, TS2).
-# Scope length bounds are in simulation.yaml (IW_sampling of TS1, TS2).
+# waypoints are in the simulation configs (MISSION_MANAGER of TS1, TS2).
+# Scope length bounds are in the simulation configs (IW_sampling of TS1, TS2).
 # ---------------------------------------------------------------------------
 reset_max_attempts: 20                 # cases tried at reset until a target ship asks for a waypoint
 
