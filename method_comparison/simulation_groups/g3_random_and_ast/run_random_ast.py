@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 from method_comparison.utils.case_sampler import sample_case
+from method_comparison.utils.policies import ast_policy
 from method_comparison.utils.results import load_runs, save_run
 from method_comparison.utils.run_case import run_case
 from method_comparison.utils.score import score_run
@@ -24,13 +25,6 @@ SEEDS = [0]
 BUDGET = 200
 
 logging.getLogger("trafficgen").setLevel(logging.WARNING)
-
-
-def ast_policy(sim, ship_ids):
-    # The trained AST model. Returns {ship_id: (scope_angle_deg, scope_length_m)}
-    # for every ship in ship_ids.
-    raise NotImplementedError("Add the AST policy")
-
 
 for seed in SEEDS:
     if load_runs(GROUP, seed):

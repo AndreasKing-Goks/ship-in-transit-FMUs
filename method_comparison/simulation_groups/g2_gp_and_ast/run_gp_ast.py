@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 from method_comparison.utils.case_sampler import CaseNotGenerated, build_case
+from method_comparison.utils.policies import ast_policy
 from method_comparison.utils.results import load_runs, save_run
 from method_comparison.utils.run_case import run_case
 from method_comparison.utils.score import score_run
@@ -30,12 +31,6 @@ def pick_encounters(rng):
     # From the group 1 GP's predicted safe and uncertain regions. Returns per
     # target ship id a dict with beta [deg], relativeSpeed [-] and vectorTime [min].
     raise NotImplementedError("Add the GP-selected starts")
-
-
-def ast_policy(sim, ship_ids):
-    # The trained AST model. Returns {ship_id: (scope_angle_deg, scope_length_m)}
-    # for every ship in ship_ids.
-    raise NotImplementedError("Add the AST policy")
 
 
 for seed in SEEDS:

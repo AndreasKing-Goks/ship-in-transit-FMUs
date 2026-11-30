@@ -7,6 +7,8 @@ a new waypoint, with the ids of those ships.
 
     policy = make_random_policy(rng)
     sim, disturbances = run_case(case, policy=policy)
+
+    sim, disturbances = run_case(case, policy=ast_policy)
 """
 
 from method_comparison.utils.config import HARDCODED_PARAMETERS as _params
@@ -43,6 +45,14 @@ def make_random_policy(rng):
         return answers
 
     return random_policy
+
+
+def ast_policy(sim, ship_ids):
+    """
+    AST policy, used by groups 2 and 3. The trained AST model picks the scope
+    angle and scope length for every ship in ship_ids.
+    """
+    raise NotImplementedError("Add the AST policy")
 
 
 def _draw(rng, mean, std, low, high):
