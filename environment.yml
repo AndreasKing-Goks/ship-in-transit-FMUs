@@ -21,3 +21,4 @@ dependencies:
   - pip:
       - libcosimpy==0.0.5
       - pythonfmu==0.7.0
+      - trafficgen==0.9.0
