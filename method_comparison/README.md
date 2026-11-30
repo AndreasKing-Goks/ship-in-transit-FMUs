@@ -36,13 +36,20 @@ method_comparison/
   config/                      configuration files
   plotting/                    plot functions and the figure style
   results/                     run records, one file per group and seed (not in git)
-  simulation_groups/           one folder per simulation group
+  simulation_groups/           one folder per simulation group, each with its runner script
     g1_sobol_bo_and_none/      group 1: Sobol + BO, no disturbances
     g2_gp_and_ast/             group 2: GP-selected starts + AST
     g3_random_and_ast/         group 3: random starts + AST
     g4_gp_and_random/          group 4: GP-selected starts + random disturbances
     g5_mc_and_none/            group 5: MC, no disturbances
-  utils/                       shared helpers (score.py: run score and failure mode)
+  utils/                       shared helpers
+    config.py                  reads the configs once; SIMULATION_FILE picks the simulation config
+    case_sampler.py            sample_case (random starts), build_case (starts a method picks)
+    run_case.py                runs one case, with or without a disturbance policy
+    policies.py                make_random_policy, ast_policy
+    score.py                   score_run: run score and failure mode
+    results.py                 save_run, load_runs, recreate_run
+    orchestrators/             advanced (used by run_case, runs both simulation configs), simple (for reference)
 ```
 
 ## 3. Protocol
@@ -57,9 +64,8 @@ Basic rules to follow when running the analyses for the paper.
    The basic principle is to compare how these methods perform in identifying critical scenarios.
 
 3. **Same for all:** what must be the same in every group?
-   - simulation setup: `method_comparison/config/simulation_simple.yaml` (simple collision
-     avoidance) or `method_comparison/config/simulation_advanced.yaml` (COLREGs collision
-     avoidance), still to be chosen
+   - simulation setup: `method_comparison/config/simulation_advanced.yaml` (COLREGs collision
+     avoidance). Set by `SIMULATION_FILE` in `utils/config.py`. (Simple COLAV kept in `method_comparison/config/simulation_simple.yaml` for reference.)
    - traffic generator settings: `method_comparison/config/encounter_settings.json`
    - hardcoded simulation parameters: `method_comparison/config/hardcoded_parameters.yaml`
    - Encounter types (OS has to give way to both):
@@ -113,5 +119,45 @@ Basic rules to follow when running the analyses for the paper.
    `results/<group>/seed_<seed>.jsonl`, with the starting encounter, the
    answers given to the target ships' waypoint requests, the target-ship routes
    (start, intermediate waypoints, end), the score and the failure mode.
+   The fields are described in `utils/results.py`.
 10. **How we compare:** which numbers and plots do we show?
     ___
+
+## 4. Running a group
+
+Each group folder has a runner script. Set `SEEDS` and `BUDGET` at the top and
+run it using e.g.
+
+```
+python method_comparison/simulation_groups/g5_mc_and_none/run_mc.py
+```
+
+Every run is saved to `results/<group>/seed_<seed>.jsonl` as soon as it ends.
+A script stops if a seed already has runs; remove the file to run that seed again.
+
+The method's own parts are placeholder functions, which raise
+`NotImplementedError` until they are filled in:
+
+- `pick_encounters(rng)` (in the scripts of groups 1, 2, 4): returns the next starting encounter,
+  per target ship id a dict with `beta` [deg], `relativeSpeed` [-] and
+  `vectorTime` [min]. `build_case` turns it into a case. Encounters that
+  trafficgen cannot build raise `CaseNotGenerated`; they are not simulated and
+  not counted in the budget.
+- `ast_policy(sim, ship_ids)` (in `utils/policies.py`, shared by groups 2 and 3): called whenever one or more target
+  ships ask for a new waypoint. Returns `{ship_id: (scope_angle_deg, scope_length_m)}`
+  for every ship in `ship_ids`. A missing answer raises an error; an answer outside
+  the limits is clipped, with a warning.
+
+The rest of a script is the same for every group:
+
+```python
+rng = random.Random(seed)
+for run in range(BUDGET):
+    case = sample_case(rng)                          # or build_case(pick_encounters(rng))
+    sim, disturbances = run_case(case, policy=None)  # or the group's policy
+    score, failure = score_run(sim)
+    save_run(GROUP, seed, case, sim, disturbances, score, failure)
+```
+
+To look at a saved run again, `recreate_run(path, index)` in `utils/results.py`
+runs it from its record, e.g. to plot it.
