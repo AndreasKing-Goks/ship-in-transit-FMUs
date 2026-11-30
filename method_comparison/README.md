@@ -35,7 +35,7 @@ method_comparison/
   README.md                    this file
   config/                      configuration files
   plotting/                    plot functions and the figure style
-  results/                     run records, one file per group and seed (not in git)
+  results/                     run records, one file per group and seed (only the .jsonl files are in git)
   simulation_groups/           one folder per simulation group, each with its runner script
     g1_sobol_bo_and_none/      group 1: Sobol + BO, no disturbances
     g2_gp_and_ast/             group 2: GP-selected starts + AST
@@ -120,6 +120,7 @@ Basic rules to follow when running the analyses for the paper.
    answers given to the target ships' waypoint requests, the target-ship routes
    (start, intermediate waypoints, end), the score and the failure mode.
    The fields are described in `utils/results.py`.
+   Records are committed so that other groups can use them.
 10. **How we compare:** which numbers and plots do we show?
     ___
 

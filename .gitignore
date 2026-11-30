@@ -219,5 +219,7 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
-# Method comparison run records
-method_comparison/results/
+# Method comparison results: only the run records (.jsonl) go in git
+method_comparison/results/**
+!method_comparison/results/**/
+!method_comparison/results/*/*.jsonl
