@@ -126,8 +126,8 @@ Basic rules to follow when running the analyses for the paper.
 
 ## 4. Running a group
 
-Each group folder has a runner script. Set `SEEDS` and `BUDGET` at the top and
-run it using e.g.
+Each group folder has a runner script. It runs `budget` simulations for each of
+the `seeds` in `config/hardcoded_parameters.yaml`. Run it using e.g.
 
 ```
 python method_comparison/simulation_groups/g5_mc_and_none/run_mc.py

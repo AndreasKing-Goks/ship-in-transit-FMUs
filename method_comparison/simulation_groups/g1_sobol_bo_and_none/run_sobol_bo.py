@@ -15,13 +15,14 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 from method_comparison.utils.case_sampler import CaseNotGenerated, build_case
+from method_comparison.utils.config import HARDCODED_PARAMETERS
 from method_comparison.utils.results import load_runs, save_run
 from method_comparison.utils.run_case import run_case
 from method_comparison.utils.score import score_run
 
 GROUP = "g1_sobol_bo_and_none"
-SEEDS = [0]
-BUDGET = 200
+SEEDS = HARDCODED_PARAMETERS["seeds"]
+BUDGET = HARDCODED_PARAMETERS["budget"]
 
 logging.getLogger("trafficgen").setLevel(logging.WARNING)
 

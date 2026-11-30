@@ -15,14 +15,15 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 from method_comparison.utils.case_sampler import sample_case
+from method_comparison.utils.config import HARDCODED_PARAMETERS
 from method_comparison.utils.policies import ast_policy
 from method_comparison.utils.results import load_runs, save_run
 from method_comparison.utils.run_case import run_case
 from method_comparison.utils.score import score_run
 
 GROUP = "g3_random_and_ast"
-SEEDS = [0]
-BUDGET = 200
+SEEDS = HARDCODED_PARAMETERS["seeds"]
+BUDGET = HARDCODED_PARAMETERS["budget"]
 
 logging.getLogger("trafficgen").setLevel(logging.WARNING)
 

@@ -40,3 +40,10 @@ scope_angle_mean: 0.0                  # [deg] middle of the range
 scope_angle_std: 10.0                  # [deg] limits at 3 std
 scope_length_mean: 4250.0              # [m] middle of the range
 scope_length_std: 1083.0               # [m] limits at 3 std
+
+# ---------------------------------------------------------------------------
+# Budget and seeds, the same for every group
+# Placeholders until the budget and the number of repeats are decided.
+# ---------------------------------------------------------------------------
+budget: 500                            # [simulations] per seed
+seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]  # one method run per seed
