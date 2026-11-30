@@ -159,5 +159,21 @@ for run in range(BUDGET):
     save_run(GROUP, seed, case, sim, disturbances, score, failure)
 ```
 
-To look at a saved run again, `recreate_run(path, index)` in `utils/results.py`
-runs it from its record, e.g. to plot it.
+## 5. Inspecting a saved run
+
+`recreate_run(path, index)` in `utils/results.py` runs a saved run again from
+its record. The functions in `plotting/plot_run.py` do this and then show the run:
+
+- `plot_run(group, seed, index)`: the ships' tracks and planned routes
+- `plot_run_time_series(group, seed, index)`: speeds, heading, rudder, cross-track
+  error and the own ship's collision avoidance, one figure each
+- `save_run_gif(group, seed, index, path)`: an animation of the run, saved as a GIF
+
+```python
+plot_run("g5_mc_and_none", seed=0, index=12)
+plot_run_time_series("g5_mc_and_none", seed=0, index=12)
+save_run_gif("g5_mc_and_none", seed=0, index=12, path="run_12.gif")
+plt.show()
+```
+
+Each function replays the run itself.
