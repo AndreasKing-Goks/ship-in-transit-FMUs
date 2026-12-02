@@ -197,130 +197,6 @@ def compute_trial_metrics(instance, num_target_ships):
     return metrics
 
 
-# ─────────────────────────────────────────────────────────────
-# Legacy objective (kept for reference; not wired into the BO loop)
-# ─────────────────────────────────────────────────────────────
-def compute_trial_metrics_legacy(instance, num_target_ships):
-    """DEPRECATED. Original CPA/fuel/path-error based BO objective.
-
-    Superseded by the AST-aligned ``compute_trial_metrics``. Retained only as a
-    historical reference and is intentionally not used anywhere in the BO/MC
-    pipeline.
-
-    Generalised to N target ships: loops over each target, takes worst-case
-    margins, and records per-target detail keys.
-    """
-    # Path-following performance
-    _, _, e_ct = instance.get_ship_timeseries("OS0", "e_ct")
-    e_ct = np.asarray(e_ct, dtype=float)
-
-    reached_end = bool(
-        instance.GetLastValue(
-            slaveName=instance.ship_slave("OS0", "MISSION_MANAGER"),
-            slaveVar="reach_wp_end",
-        )
-    )
-
-    collision = bool(
-        instance.GetLastValue(
-            slaveName=instance.ship_slave("OS0", "COLAV"),
-            slaveVar="ship_collision",
-        )
-    )
-
-    fuel_consumption = float(
-        instance.GetLastValue(
-            slaveName=instance.ship_slave("OS0", "MACHINERY_SYSTEM"),
-            slaveVar="fuel_consumption",
-        )
-    )
-
-    # Safety thresholds
-    collision_distance_threshold_m = 100.0
-    dcpa_safety_threshold_m = 200.0
-    tcpa_safety_threshold_s = 900.0
-
-    # Compute per-target-ship safety margins and take the worst case
-    all_dist_margins = []
-    all_dcpa_margins = []
-    all_tcpa_margins = []
-    all_min_dist = []
-    all_min_future_dcpa = []
-    all_min_future_tcpa = []
-
-    for k in range(1, num_target_ships + 1):
-        _, _, dist_k = instance.get_ship_timeseries("OS0", f"dist_own_to_tar_{k}")
-        _, _, dcpa_k = instance.get_ship_timeseries("OS0", f"dcpa_own_to_tar_{k}")
-        _, _, tcpa_k = instance.get_ship_timeseries("OS0", f"tcpa_own_to_tar_{k}")
-
-        dist_k = np.asarray(dist_k, dtype=float)
-        dcpa_k = np.asarray(dcpa_k, dtype=float)
-        tcpa_k = np.asarray(tcpa_k, dtype=float)
-
-        min_dist_k = float(np.min(dist_k)) if dist_k.size else np.inf
-
-        future_mask = np.isfinite(tcpa_k) & (tcpa_k > 0.0)
-        if np.any(future_mask):
-            min_future_dcpa_k = float(np.min(dcpa_k[future_mask]))
-            min_future_tcpa_k = float(np.min(tcpa_k[future_mask]))
-        else:
-            min_future_dcpa_k = np.inf
-            min_future_tcpa_k = np.inf
-
-        all_min_dist.append(min_dist_k)
-        all_min_future_dcpa.append(min_future_dcpa_k)
-        all_min_future_tcpa.append(min_future_tcpa_k)
-
-        all_dist_margins.append(_capped_margin(min_dist_k, collision_distance_threshold_m))
-        all_dcpa_margins.append(_capped_margin(min_future_dcpa_k, dcpa_safety_threshold_m))
-        all_tcpa_margins.append(_capped_margin(min_future_tcpa_k, tcpa_safety_threshold_s))
-
-    # Worst-case across all target ships
-    dist_margin = min(all_dist_margins) if all_dist_margins else 1.0
-    dcpa_margin = min(all_dcpa_margins) if all_dcpa_margins else 1.0
-    tcpa_margin = min(all_tcpa_margins) if all_tcpa_margins else 1.0
-
-    metrics = {
-        "max_abs_e_ct": float(np.max(np.abs(e_ct))) if e_ct.size else float("inf"),
-        "mean_abs_e_ct": float(np.mean(np.abs(e_ct))) if e_ct.size else float("inf"),
-        "fuel_consumption": fuel_consumption,
-        "reached_end": reached_end,
-        "collision": collision,
-        "min_dist": min(all_min_dist) if all_min_dist else float("inf"),
-        "min_future_dcpa": min(all_min_future_dcpa) if all_min_future_dcpa else float("inf"),
-        "min_future_tcpa": min(all_min_future_tcpa) if all_min_future_tcpa else float("inf"),
-        "dist_margin": dist_margin,
-        "dcpa_margin": dcpa_margin,
-        "tcpa_margin": tcpa_margin,
-    }
-
-    # Per-target details
-    for k in range(num_target_ships):
-        suffix = k + 1
-        metrics[f"min_dist_tar_{suffix}"] = all_min_dist[k]
-        metrics[f"min_future_dcpa_tar_{suffix}"] = all_min_future_dcpa[k]
-        metrics[f"min_future_tcpa_tar_{suffix}"] = all_min_future_tcpa[k]
-        metrics[f"dist_margin_tar_{suffix}"] = all_dist_margins[k]
-        metrics[f"dcpa_margin_tar_{suffix}"] = all_dcpa_margins[k]
-        metrics[f"tcpa_margin_tar_{suffix}"] = all_tcpa_margins[k]
-
-    # Objective: smaller is worse / more dangerous; collision dominates
-    objective = (
-        3.0 * dist_margin
-        + 2.0 * dcpa_margin
-        + 1.5 * tcpa_margin
-        + 0.25 * min(metrics["max_abs_e_ct"] / 300.0, 1.0)
-        + 0.01 * fuel_consumption
-    )
-
-    if collision:
-        objective -= 10.0
-
-    if (not reached_end) and (not collision):
-        objective -= 1.0
-
-    metrics["objective"] = float(objective)
-    return metrics
 
 
 # ═════════════════════════════════════════════════════════════
@@ -439,13 +315,19 @@ def _beta_bounds_for_encounter(encounter_type, settings, margin=2.0):
     )
 
 
-def build_parameter_space_trafficgen(encounters, encounter_settings_path, beta_margin=2.0):
+def build_parameter_space_trafficgen(
+    encounters,
+    encounter_settings_path,
+    beta_margin=2.0,
+    vector_time_bounds=None,
+):
     """Ax search space for trafficgen INITIAL scenario conditions only.
 
     BO optimizes the ship-traffic-generator encounter initial conditions per
     target ship: relative speed, vector time, and relative bearing (beta).
-    Bounds are read from ``encounter_settings.json`` so they stay aligned
-    automatically.
+    Relative-speed and beta bounds are read from ``encounter_settings.json``.
+    Vector-time bounds are read there when present, or from the optional
+    ``vector_time_bounds`` argument.
 
     Intermediate waypoints are intentionally NOT part of this search space.
     Perturbing intermediate waypoints along a route during a run is the
@@ -455,7 +337,12 @@ def build_parameter_space_trafficgen(encounters, encounter_settings_path, beta_m
     from orchestrator.scenario_config import load_encounter_settings, ENCOUNTER_TYPE_TO_KEY
 
     settings = load_encounter_settings(encounter_settings_path)
-    vector_range = settings["vectorRange"]
+    vector_range = settings.get("vectorRange", vector_time_bounds)
+    if vector_range is None:
+        raise ValueError(
+            "Encounter settings must define 'vectorRange' or vector_time_bounds "
+            "must be provided"
+        )
     rel_speed_map = settings["relativeSpeed"]
 
     parameters = []

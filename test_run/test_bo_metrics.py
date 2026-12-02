@@ -200,6 +200,83 @@ class MetricsTests(unittest.TestCase):
             self.evaluate(trial)
 
 
+class TrafficgenParameterSpaceTests(unittest.TestCase):
+    def setUp(self):
+        self.settings_path = ROOT / "method_comparison" / "config" / "encounter_settings.json"
+        self.encounters = [
+            {"id": "TS1", "encounter_type": "head-on"},
+            {"id": "TS2", "encounter_type": "crossing-give-way"},
+        ]
+
+    def test_vector_time_bounds_can_come_from_method_comparison_config(self):
+        parameters = CORE["build_parameter_space_trafficgen"](
+            self.encounters,
+            self.settings_path,
+            beta_margin=2.0,
+            vector_time_bounds=[10, 30],
+        )
+        bounds = {item["name"]: item["bounds"] for item in parameters}
+        self.assertEqual(bounds["ts1_vector_time"], [10, 30])
+        self.assertEqual(bounds["ts2_vector_time"], [10, 30])
+
+    def test_missing_vector_time_bounds_raise_a_clear_error(self):
+        with self.assertRaisesRegex(ValueError, "vectorRange.*vector_time_bounds"):
+            CORE["build_parameter_space_trafficgen"](
+                self.encounters,
+                self.settings_path,
+                beta_margin=2.0,
+            )
+
+
+class MethodComparisonTrialTests(unittest.TestCase):
+    def setUp(self):
+        path = (ROOT / "method_comparison" / "simulation_groups" / "g1_sobol_bo_and_none"
+                / "run_sobol_bo.py")
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        functions = [
+            node for node in tree.body
+            if isinstance(node, ast.FunctionDef)
+            and node.name in {"_encounters_from_parameters", "_evaluate_trial"}
+        ]
+        self.calls = {}
+        self.namespace = {
+            "TARGET_SHIP_IDS": ["TS1", "TS2"],
+            "GROUP": "g1_sobol_bo_and_none",
+            "BUDGET": 10,
+            "build_case": lambda encounters: self.calls.setdefault("encounters", encounters),
+            "run_case": lambda case: ("sim", ["disturbance"]),
+            "compute_trial_metrics": lambda sim, num_target_ships: {
+                "objective": 4.25,
+                "termination_reason": "time_limit",
+            },
+            "score_run": lambda sim: (-0.5, None),
+            "save_run": lambda *args: self.calls.setdefault("saved", args),
+        }
+        exec(compile(ast.Module(body=functions, type_ignores=[]), str(path), "exec"), self.namespace)
+
+    def test_trial_uses_bo_objective_and_saves_comparison_score(self):
+        parameters = {
+            "ts1_beta": -1.0,
+            "ts1_relative_speed": 0.8,
+            "ts1_vector_time": 15.0,
+            "ts2_beta": 80.0,
+            "ts2_relative_speed": 1.2,
+            "ts2_vector_time": 25.0,
+        }
+        progress = {"runs": 0, "failures": 0}
+        with redirect_stdout(io.StringIO()):
+            raw_data, metrics = self.namespace["_evaluate_trial"](parameters, 3, progress)
+
+        self.assertEqual(raw_data, {"objective": (4.25, None)})
+        self.assertEqual(metrics["termination_reason"], "time_limit")
+        self.assertEqual(
+            self.calls["encounters"]["TS1"],
+            {"beta": -1.0, "relativeSpeed": 0.8, "vectorTime": 15.0},
+        )
+        self.assertEqual(self.calls["saved"][-2:], (-0.5, None))
+        self.assertEqual(progress, {"runs": 1, "failures": 0})
+
+
 class FakeAxClient:
     def __init__(self, **kwargs):
         self.data = {}

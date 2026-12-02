@@ -6,54 +6,109 @@ results/g1_sobol_bo_and_none/seed_<seed>.jsonl.
 """
 
 import logging
-import random
+import os
 import sys
-import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from method_comparison.utils.case_sampler import CaseNotGenerated, build_case
-from method_comparison.utils.config import HARDCODED_PARAMETERS
+if hasattr(os, "add_dll_directory"):
+    DLL_DIRECTORY = Path(sys.prefix) / "Lib" / "site-packages" / "libcosimpy" / "libcosimc"
+    _DLL_DIRECTORY_COOKIE = os.add_dll_directory(str(DLL_DIRECTORY))
+
+from orchestrator.bo_core import (
+    build_parameter_space_trafficgen,
+    compute_trial_metrics,
+    run_ax_optimization,
+    save_results,
+)
+from method_comparison.utils.case_sampler import (
+    ENCOUNTER_SETTINGS_PATH,
+    ENCOUNTER_TYPES,
+    build_case,
+)
+from method_comparison.utils.config import HARDCODED_PARAMETERS, TARGET_SHIP_IDS
 from method_comparison.utils.results import load_runs, save_run
 from method_comparison.utils.run_case import run_case
 from method_comparison.utils.score import score_run
 
 GROUP = "g1_sobol_bo_and_none"
+BO_RESULTS_DIR = ROOT / "method_comparison" / "results" / GROUP
 SEEDS = HARDCODED_PARAMETERS["seeds"]
-BUDGET = HARDCODED_PARAMETERS["budget"]
+BUDGET = 50 #HARDCODED_PARAMETERS["budget"]
+NUM_SOBOL_TRIALS = 25 #min(50, BUDGET)
+ENCOUNTERS = [
+    {"id": ship_id, "encounter_type": ENCOUNTER_TYPES[ship_id]}
+    for ship_id in TARGET_SHIP_IDS
+]
+PARAMETER_SPACE = build_parameter_space_trafficgen(
+    ENCOUNTERS,
+    ENCOUNTER_SETTINGS_PATH,
+    beta_margin=HARDCODED_PARAMETERS["beta_margin"],
+    vector_time_bounds=HARDCODED_PARAMETERS["vector_time_bounds"],
+)
 
 logging.getLogger("trafficgen").setLevel(logging.WARNING)
 
 
-def pick_encounters(rng):
-    # Sobol, then BO. Returns per target ship id a dict with
-    # beta [deg], relativeSpeed [-] and vectorTime [min].
-    raise NotImplementedError("Add Sobol + BO")
+def _encounters_from_parameters(parameters):
+    """Translate Ax parameter names into the case_sampler encounter shape."""
+    encounters = {}
+    for ship_id in TARGET_SHIP_IDS:
+        prefix = ship_id.lower()
+        encounters[ship_id] = {
+            "beta": float(parameters[f"{prefix}_beta"]),
+            "relativeSpeed": float(parameters[f"{prefix}_relative_speed"]),
+            "vectorTime": float(parameters[f"{prefix}_vector_time"]),
+        }
+    return encounters
+
+
+def _evaluate_trial(parameters, seed, progress):
+    """Run one feasible BO trial and save its method-comparison record."""
+    case = build_case(_encounters_from_parameters(parameters))
+    sim, disturbances = run_case(case)
+
+    bo_metrics = compute_trial_metrics(sim, num_target_ships=len(TARGET_SHIP_IDS))
+    score, failure = score_run(sim)
+    save_run(GROUP, seed, case, sim, disturbances, score, failure)
+
+    progress["runs"] += 1
+    progress["failures"] += failure is not None
+    print(f"seed {seed}: {progress['runs']}/{BUDGET} runs, {progress['failures']} failures")
+
+    return {"objective": (bo_metrics["objective"], None)}, bo_metrics
 
 
 for seed in SEEDS:
     if load_runs(GROUP, seed):
         sys.exit(f"{GROUP} already has runs for seed {seed}. Remove the file to run it again.")
 
-    rng = random.Random(seed)
-    failures = 0
-    start = time.perf_counter()
+    progress = {"runs": 0, "failures": 0}
 
-    run = 0
-    while run < BUDGET:
-        encounters = pick_encounters(rng)
-        try:
-            case = build_case(encounters)
-        except CaseNotGenerated:
-            continue  # not simulated, so not counted in the budget
+    def evaluate_trial(parameters):
+        return _evaluate_trial(parameters, seed, progress)
 
-        sim, disturbances = run_case(case)
-        score, failure = score_run(sim)
-        save_run(GROUP, seed, case, sim, disturbances, score, failure)
+    ax_client, best_parameters, history = run_ax_optimization(
+        experiment_name=f"{GROUP}_seed_{seed}",
+        parameter_space=PARAMETER_SPACE,
+        evaluate_fn=evaluate_trial,
+        total_trials=BUDGET,
+        num_sobol_trials=NUM_SOBOL_TRIALS,
+        random_seed=seed,
+    )
 
-        run += 1
-        failures += failure is not None
-        print(f"seed {seed}: {run}/{BUDGET} runs, {failures} failures, "
-              f"{time.perf_counter() - start:.0f} s")
+    BO_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    save_results(
+        ax_client,
+        best_parameters,
+        history,
+        BO_RESULTS_DIR / f"ax_results_seed_{seed}.json",
+    )
+
+    if progress["runs"] != BUDGET:
+        raise RuntimeError(
+            f"{GROUP} seed {seed}: expected {BUDGET} saved runs, "
+            f"but the optimizer completed {progress['runs']}"
+        )
