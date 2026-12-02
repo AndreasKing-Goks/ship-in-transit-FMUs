@@ -1,0 +1,49 @@
+# Parameters that the simulation setup uses but that are hard-coded in Python.
+# Values that are already in the simulation configs or encounter_settings.json are not repeated here.
+# Units are in [brackets].
+
+# ---------------------------------------------------------------------------
+# Case sampling
+# Source: orchestrator/scenario_config.py
+# ---------------------------------------------------------------------------
+encounter_types: [head-on, crossing-give-way]  # fixed, one per target ship: TS1, TS2
+beta_margin: 2.0                       # [deg] cut from each edge of the COLREG bearing ranges
+vector_time_bounds: [10, 30]           # [min]
+own_ship_heading: 0.0                  # [deg]
+own_ship_start: [0.0, 0.0]             # [m] north, east
+# Own ship speed is fixed at sogMax of OS0 in the simulation configs.
+own_ship_nav_status: Under way using engine
+
+# ---------------------------------------------------------------------------
+# Calling trafficgen and building the routes
+# Source: orchestrator/scenario_config.py
+# ---------------------------------------------------------------------------
+trafficgen_max_retries: 1
+spawn_start_time: 0.0                  # [s]
+route_speed_setpoints_first: 0.0       # [m/s] route speeds are [0.0, trafficgen speed]
+
+# ---------------------------------------------------------------------------
+# AST route disturbances
+# Source: EBASTv2_core/env.py
+# Scope angle limit, start time, acceptance radius and the max number of
+# waypoints are in the simulation configs (MISSION_MANAGER of TS1, TS2).
+# Scope length bounds are in the simulation configs (IW_sampling of TS1, TS2).
+# ---------------------------------------------------------------------------
+reset_max_attempts: 20                 # cases tried at reset until a target ship asks for a waypoint
+
+# ---------------------------------------------------------------------------
+# Random route disturbances
+# Asked at the same moments as AST. Draws are kept inside the limits above.
+# ---------------------------------------------------------------------------
+random_disturbance_distribution: normal
+scope_angle_mean: 0.0                  # [deg] middle of the range
+scope_angle_std: 10.0                  # [deg] limits at 3 std
+scope_length_mean: 4250.0              # [m] middle of the range
+scope_length_std: 1083.0               # [m] limits at 3 std
+
+# ---------------------------------------------------------------------------
+# Budget and seeds, the same for every group
+# Placeholders until the budget and the number of repeats are decided.
+# ---------------------------------------------------------------------------
+budget: 500                            # [simulations] per seed
+seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]  # one method run per seed

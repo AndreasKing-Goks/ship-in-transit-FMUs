@@ -1,0 +1,50 @@
+# Figure style for the method comparison paper.
+# Sizes follow the common journal column widths: 90 mm single column, 190 mm double column.
+
+# Figure
+figure.figsize          : 3.54, 2.66    # [in] 90 mm wide, 4:3
+figure.dpi              : 150
+figure.constrained_layout.use : True
+
+# Saving
+savefig.format          : pdf
+savefig.dpi             : 600
+pdf.fonttype            : 42
+ps.fonttype             : 42
+
+# Font
+font.family             : serif
+font.serif              : Times New Roman, Times, Nimbus Roman, DejaVu Serif
+mathtext.fontset        : stix
+font.size               : 8
+axes.titlesize          : 8
+axes.labelsize          : 8
+xtick.labelsize         : 7
+ytick.labelsize         : 7
+legend.fontsize         : 7
+
+# Axes
+axes.linewidth          : 0.6
+axes.grid               : True
+axes.axisbelow          : True
+axes.prop_cycle         : cycler('color', ['0072B2', 'D55E00', '009E73', 'CC79A7', 'E69F00', '56B4E9', '000000'])
+grid.linewidth          : 0.4
+grid.alpha              : 0.4
+
+# Ticks
+xtick.direction         : in
+ytick.direction         : in
+xtick.major.width       : 0.6
+ytick.major.width       : 0.6
+xtick.major.size        : 3
+ytick.major.size        : 3
+
+# Lines and markers
+lines.linewidth         : 1.0
+lines.markersize        : 3
+
+# Legend
+legend.frameon          : True
+legend.framealpha       : 0.9
+legend.edgecolor        : 0.8
+legend.fancybox         : False

@@ -94,11 +94,10 @@ class ShaftSpeedController(Fmi2Slave):
         dr  = rpm_lin[idx+1] - rpm_lin[idx]                                 # Get the change of shaft speed
         a   = float(dr / dv)                                                # Get the rate of rpm change w.r.t. change of ship speed
             
-        # Get the feed forward rpm (from linear mapping)
-        # Formula: a [rpm/(m/s)] * desired_ship_speed [m/s] + shaft_speed_floor_rpm [rpm]
-        # rpm_cmd_ff = a * desired_ship_speed + shaft_speed_floor_rpm
-        rpm_cmd_ff = a + shaft_speed_floor_rpm
-        return rpm_cmd_ff
+        # Get the feed forward rpm by interpolating the testing data within that segment,
+        # not below the floor shaft speed
+        rpm_cmd_ff = float(rpm_lin[idx] + a * (vq - v_lin[idx]))
+        return max(rpm_cmd_ff, shaft_speed_floor_rpm)
         
     
     

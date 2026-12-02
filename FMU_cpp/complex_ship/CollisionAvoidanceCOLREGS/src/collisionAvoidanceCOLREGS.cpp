@@ -1,0 +1,565 @@
+#include "modelName.h"
+#include "systemBase.h"
+#include SYSTEM_HEADER
+#include "guid.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <limits>
+#include <numbers>
+#include <string>
+#include <vector>
+
+// Encounter classification (same numbers as the Python encounter_mapping)
+static const int ENCOUNTER_NONE       = 0;
+static const int ENCOUNTER_OVERTAKING = 1;
+static const int ENCOUNTER_HEAD_ON    = 2;
+static const int ENCOUNTER_CROSSING   = 3;
+
+// Role classification (same numbers as the Python role_mapping)
+static const int ROLE_NONE     = 0;
+static const int ROLE_GIVE_WAY = 1;
+static const int ROLE_STAND_ON = 2;
+
+static const double STARBOARD = +1.0;
+static const double PORT      = -1.0;
+
+MODEL_IDENTIFIER::MODEL_IDENTIFIER(std::shared_ptr<LoggerBase> _logger, std::string _location)
+    : SystemBaseWithSolvers(_logger, _location)
+{
+    author      = "Andreas R.G. Sitorus, Etienne Purcell";
+    description = "COLREGS-compliant Collision Avoidance Algorithm C++ FMU Implementation";
+    version     = MODEL_VERSION;
+    name        = MODELNAME;
+    identifier  = MODEL_IDENTIFIER_STR;
+    guid        = fmuGUID;
+
+    // No built-in solver: do_step() does the work
+    solverType = "None";
+    printInfo  = false;
+
+    // Registration
+    // Parameters
+    RegisterReal(soft_heading_offset_deg, "soft_heading_offset_deg", 30.0,  ScalarVariable::Type::TunableParameter);
+    RegisterReal(hard_heading_offset_deg, "hard_heading_offset_deg", 45.0,  ScalarVariable::Type::TunableParameter);
+    RegisterReal(danger_zone_radius,      "danger_zone_radius",      926.0, ScalarVariable::Type::TunableParameter);
+    RegisterReal(collision_zone_radius,   "collision_zone_radius",   100.0, ScalarVariable::Type::TunableParameter);
+    RegisterInteger(max_target_ship_count, "max_target_ship_count", 0);
+    RegisterReal(hold_time,               "hold_time",               600.0, ScalarVariable::Type::TunableParameter);
+    RegisterReal(T_lookahead,             "T_lookahead",             900.0, ScalarVariable::Type::TunableParameter);
+    RegisterReal(own_ship_sog_max,        "own_ship_sog_max",        6.0,   ScalarVariable::Type::TunableParameter);
+    RegisterString(turning_direction, "turning_direction", "STARBOARD",               ScalarVariable::Type::TunableParameter);
+    RegisterString(colav_tag,         "colav_tag",         "colregs-compliant_colav", ScalarVariable::Type::TunableParameter);
+
+    RegisterReal(give_way_low_risk_score,    "give_way_low_risk_score",    0.6,  ScalarVariable::Type::TunableParameter);
+    RegisterReal(give_way_medium_risk_score, "give_way_medium_risk_score", 0.75, ScalarVariable::Type::TunableParameter);
+    RegisterReal(give_way_high_risk_score,   "give_way_high_risk_score",   0.85, ScalarVariable::Type::TunableParameter);
+    RegisterReal(give_way_danger_risk_score, "give_way_danger_risk_score", 0.95, ScalarVariable::Type::TunableParameter);
+    RegisterReal(stand_on_danger_risk_score, "stand_on_danger_risk_score", 0.95, ScalarVariable::Type::TunableParameter);
+
+    // fmicpp 0.5 registers Type::TunableParameter as fixed, so set it again here
+    for (const char* tunable : {"soft_heading_offset_deg", "hard_heading_offset_deg", "danger_zone_radius",
+                                "collision_zone_radius", "hold_time", "T_lookahead", "own_ship_sog_max",
+                                "turning_direction", "colav_tag", "give_way_low_risk_score",
+                                "give_way_medium_risk_score", "give_way_high_risk_score",
+                                "give_way_danger_risk_score", "stand_on_danger_risk_score"})
+    {
+        variability[tunable] = ScalarVariable::Variability::Tunable;
+    }
+
+    // Input
+    RegisterInput(own_north,       "own_north",       0.0);
+    RegisterInput(own_east,        "own_east",        0.0);
+    RegisterInput(own_yaw_angle,   "own_yaw_angle",   0.0);
+    RegisterInput(own_speed_north, "own_speed_north", 0.0);
+    RegisterInput(own_speed_east,  "own_speed_east",  0.0);
+
+    // For each ship, set the initial position to be far away, facing north, and static
+    for (int i = 1; i < 4; i++)
+    {
+        std::string tar = "tar_" + std::to_string(i);
+        RegisterInput(tar_north[i - 1],       tar + "_north",       1e9);
+        RegisterInput(tar_east[i - 1],        tar + "_east",        1e9);
+        RegisterInput(tar_speed_north[i - 1], tar + "_speed_north", 0.0);
+        RegisterInput(tar_speed_east[i - 1],  tar + "_speed_east",  0.0);
+    }
+
+    // Output
+    RegisterOutput(colav_speed_reduction_factor, "colav_speed_reduction_factor", 1.0);
+    RegisterOutput(colav_heading_offset_deg,     "colav_heading_offset_deg",     0.0);
+    RegisterOutput(ship_priority_idx,            "ship_priority_idx",            -1);
+    RegisterOutput(colav_active,                 "colav_active",                 false);
+    RegisterOutput(ship_collision,               "ship_collision",               false);
+    RegisterOutput(held_encounter_status,        "held_encounter_status",        0);
+    RegisterOutput(held_role_status,             "held_role_status",             0);
+
+    for (int i = 1; i < 4; i++)
+    {
+        std::string own_to_tar = "_own_to_tar_" + std::to_string(i);
+        std::string tar        = "_tar_" + std::to_string(i);
+        RegisterOutput(beta_own_to_tar[i - 1],   "beta" + own_to_tar,                     0.0);
+        RegisterOutput(beta_tar_to_own[i - 1],   "beta_tar_to_own_" + std::to_string(i),  0.0);
+        RegisterOutput(tcpa_own_to_tar[i - 1],   "tcpa" + own_to_tar,                     0.0);
+        RegisterOutput(dcpa_own_to_tar[i - 1],   "dcpa" + own_to_tar,                     0.0);
+        RegisterOutput(dist_own_to_tar[i - 1],   "dist" + own_to_tar,                     0.0);
+        RegisterOutput(rr_own_to_tar[i - 1],     "rr" + own_to_tar,                       0.0);
+        RegisterOutput(risk_score_tar[i - 1],    "risk_score" + tar,                      0.0);
+        RegisterOutput(encounter_wrt_tar[i - 1], "encounter_wrt" + tar,                   0);
+        RegisterOutput(role_wrt_tar[i - 1],      "role_wrt" + tar,                        0);
+    }
+
+    // Internal Variable (hidden, but saved with the FMU state)
+    RegisterInternal(prioritize_one_target, "prioritize_one_target", false);
+    RegisterInternal(held_target_idx,       "held_target_idx",       0);
+    RegisterInternal(timer,                 "timer",                 0.0);
+}
+
+// Same as Python: (a + pi) % (2*pi) - pi.
+// Python's % keeps the sign of 2*pi, so a negative result from fmod is moved up by 2*pi.
+static double wrap_to_pi(double a)
+{
+    const double pi = std::numbers::pi;
+    double m = std::fmod(a + pi, 2 * pi);
+    if (m < 0.0)
+    {
+        m += 2 * pi;
+    }
+    return m - pi;
+}
+
+// Same as np.clip for one value (a NaN stays NaN)
+static double clip(double val, double low, double hi)
+{
+    return std::min(std::max(val, low), hi);
+}
+
+// Same as np.dot for two 2D vectors
+static double dot2(const double a[2], const double b[2])
+{
+    return a[0] * b[0] + a[1] * b[1];
+}
+
+// Same as np.rad2deg
+static double rad2deg(double rad) { return rad * (180.0 / std::numbers::pi); }
+
+void MODEL_IDENTIFIER::COLREG_situation_assessment(double beta_own_to_tar, double beta_tar_to_own, double range_rate,
+                                                   double risk_score, const std::string& turning_direction,
+                                                   int& encounter, int& role, double& heading_offset_deg,
+                                                   double& speed_reduction_factor)
+{
+    // Conditions
+    double beta_own_to_tar_deg = rad2deg(beta_own_to_tar);
+    double beta_tar_to_own_deg = rad2deg(beta_tar_to_own);
+    bool closing               = range_rate < 0.0;
+    bool own_is_overtaking_tar = (std::isfinite(beta_tar_to_own_deg)
+                                  && std::abs(beta_tar_to_own_deg) > 112.5
+                                  && closing);                                              // Own ship is behind and closing in
+    bool tar_is_overtaking_own = (std::isfinite(beta_own_to_tar_deg)
+                                  && std::abs(beta_own_to_tar_deg) > 112.5
+                                  && closing);                                              // Target ship is behind and closing in
+    bool is_head_on       = std::abs(beta_own_to_tar_deg) < 5.0 && std::abs(beta_tar_to_own_deg) < 5.0;  // Frontal encounter
+    bool tar_on_starboard = beta_own_to_tar_deg >= 5.0 && beta_own_to_tar_deg <= 112.5;    // Target on starboard. 0 deg points North, CW
+    bool tar_on_port      = beta_own_to_tar_deg <= -5.0 && beta_own_to_tar_deg >= -112.5;  // Target on port. 0 deg points North, CW
+
+    encounter              = ENCOUNTER_NONE;
+    role                   = ROLE_NONE;
+    heading_offset_deg     = 0.0;
+    speed_reduction_factor = 1.0;
+
+    double direction, opst_direction;
+    if (turning_direction == "PORT")
+    {
+        direction      = PORT;
+        opst_direction = STARBOARD;
+    }
+    else
+    {
+        direction      = STARBOARD;
+        opst_direction = PORT;
+    }
+
+    // Give-way response, the same for overtaking give-way, head-on and crossing give-way
+    auto give_way = [&]()
+    {
+        // Near collision -> STOP, turn hard
+        if (risk_score > give_way_danger_risk_score)
+        {
+            heading_offset_deg     = direction * hard_heading_offset_deg;
+            speed_reduction_factor = 0.0;
+        }
+        // High danger -> Half speed, hard heading offset
+        if (give_way_high_risk_score < risk_score && risk_score <= give_way_danger_risk_score)
+        {
+            heading_offset_deg     = direction * hard_heading_offset_deg;
+            speed_reduction_factor = 0.5;
+        }
+        // Moderate danger -> Full speed, hard heading offset
+        else if (give_way_medium_risk_score < risk_score && risk_score <= give_way_high_risk_score)
+        {
+            heading_offset_deg     = direction * hard_heading_offset_deg;
+            speed_reduction_factor = 1.0;
+        }
+        // Low danger -> Full speed, soft heading offset
+        else if (give_way_low_risk_score < risk_score && risk_score <= give_way_medium_risk_score)
+        {
+            heading_offset_deg     = direction * soft_heading_offset_deg;
+            speed_reduction_factor = 1.0;
+        }
+        // Warning -> Full speed, no heading offset
+        else if (risk_score <= give_way_low_risk_score)
+        {
+            heading_offset_deg     = 0.0;
+            speed_reduction_factor = 1.0;
+        }
+    };
+
+    // Stand-on response, the same for overtaking stand-on and crossing stand-on
+    auto stand_on = [&]()
+    {
+        heading_offset_deg     = 0.0;
+        speed_reduction_factor = 1.0;
+        // Warning -> Half speed, hard heading offset, opposite direction
+        if (risk_score > stand_on_danger_risk_score)
+        {
+            heading_offset_deg     = opst_direction * hard_heading_offset_deg;
+            speed_reduction_factor = 0.5;
+        }
+    };
+
+    // Overtaking give-way
+    if (own_is_overtaking_tar)
+    {
+        encounter = ENCOUNTER_OVERTAKING;
+        role      = ROLE_GIVE_WAY;
+        give_way();
+    }
+    // Overtaking stand-on
+    else if (tar_is_overtaking_own)
+    {
+        encounter = ENCOUNTER_OVERTAKING;
+        role      = ROLE_STAND_ON;
+        stand_on();
+    }
+    // Head on
+    else if (is_head_on)
+    {
+        encounter = ENCOUNTER_HEAD_ON;
+        role      = ROLE_GIVE_WAY;
+        give_way();
+    }
+    // Crossing give-way
+    else if (tar_on_starboard)
+    {
+        encounter = ENCOUNTER_CROSSING;
+        role      = ROLE_GIVE_WAY;
+        give_way();
+    }
+    // Crossing stand-on
+    else if (tar_on_port)
+    {
+        encounter = ENCOUNTER_CROSSING;
+        role      = ROLE_STAND_ON;
+        stand_on();
+    }
+}
+
+void MODEL_IDENTIFIER::do_step(double current_time, double step_size)
+{
+    try
+    {
+        // To take into account issue with all-zero initial value,
+        // Turn off the COLAV during the very first time step
+        if (current_time < step_size)
+        {
+            colav_speed_reduction_factor = 1.0;
+            colav_heading_offset_deg     = 0.0;
+            colav_active                 = false;
+            ship_collision               = false;
+
+            for (int i = 0; i < 3; i++)
+            {
+                beta_own_to_tar[i] = 0.0;
+                beta_tar_to_own[i] = 0.0;
+                tcpa_own_to_tar[i] = 0.0;
+                dcpa_own_to_tar[i] = 0.0;
+                dist_own_to_tar[i] = 0.0;
+                rr_own_to_tar[i]   = 0.0;
+            }
+            return;
+        }
+
+        // INITIATE
+        const double nan = std::numeric_limits<double>::quiet_NaN();
+        double p_own[2] = {own_north, own_east};
+        double v_own[2] = {own_speed_north, own_speed_east};
+
+        int c = std::max(0, std::min(max_target_ship_count, 3));
+
+        double beta_own_to_tar_list[3], beta_tar_to_own_list[3];
+        double tcpa_list[3], dcpa_list[3], dist_list[3], range_rate_list[3];
+
+        // Compute Relative Bearing (Beta), TCPA, and DCPA, Range Rate
+        for (int i = 0; i < c; i++)
+        {
+            double v_tar[2] = {tar_speed_north[i], tar_speed_east[i]};
+
+            // Relative distance
+            double r[2] = {tar_north[i] - p_own[0], tar_east[i] - p_own[1]};
+
+            // RELATIVE VELOCITY
+            double v[2] = {v_tar[0] - v_own[0], v_tar[1] - v_own[1]};
+
+            // Relative Bearing Own -> Tar
+            double theta_own_to_tar = std::atan2(r[1], r[0]);
+            double beta_own         = wrap_to_pi(theta_own_to_tar - own_yaw_angle);
+            beta_own_to_tar[i]      = beta_own;
+            beta_own_to_tar_list[i] = beta_own;
+
+            // Relative Bearing Tar -> Own
+            double target_speed = std::sqrt(dot2(v_tar, v_tar));
+            double beta_tar;
+            if (target_speed > 1e-3)
+            {
+                // This assumes that target ship course == target ship heading
+                // Which may not be true at all time. But this is for simplification
+                double target_course    = std::atan2(v_tar[1], v_tar[0]);
+                double theta_tar_to_own = std::atan2(-r[1], -r[0]);
+                beta_tar                = wrap_to_pi(theta_tar_to_own - target_course);
+            }
+            else
+            {
+                beta_tar = nan;
+            }
+            beta_tar_to_own[i]      = beta_tar;
+            beta_tar_to_own_list[i] = beta_tar;
+
+            // TCPA and DCPA
+            double v_norm_sq = dot2(v, v);
+            double tcpa, dcpa;
+
+            // If the squared norm of the speed is close to 0
+            if (v_norm_sq < 1e-6)
+            {
+                tcpa = nan;  // Both ships are stationary to each other, signify as nan
+                dcpa = std::sqrt(dot2(r, r));
+            }
+            else
+            {
+                tcpa = -dot2(r, v) / v_norm_sq;
+                double r_cpa[2] = {r[0] + v[0] * tcpa, r[1] + v[1] * tcpa};
+                dcpa = std::sqrt(dot2(r_cpa, r_cpa));
+            }
+            tcpa_own_to_tar[i] = tcpa;
+            dcpa_own_to_tar[i] = dcpa;
+            tcpa_list[i] = tcpa;
+            dcpa_list[i] = dcpa;
+
+            // RANGE RATE
+            double dist = std::sqrt(dot2(r, r));
+            dist_list[i]       = dist;
+            dist_own_to_tar[i] = dist;
+            double range_rate;
+            if (dist < 1e-6)
+            {
+                range_rate = 0.0;
+            }
+            else
+            {
+                double r_hat[2] = {r[0] / dist, r[1] / dist};
+                range_rate = dot2(r_hat, v);
+            }
+            rr_own_to_tar[i]   = range_rate;
+            range_rate_list[i] = range_rate;
+        }
+
+        // COLAV DECISION
+        // Set the collision status
+        ship_collision = false;
+        for (int i = 0; i < c; i++)
+        {
+            if (dist_list[i] <= collision_zone_radius)
+            {
+                ship_collision = true;  // OUTPUT
+            }
+        }
+
+        if (ship_collision)
+        {
+            colav_speed_reduction_factor = 0.0;  // OUTPUT
+            colav_heading_offset_deg     = 0.0;  // OUTPUT
+            return;
+        }
+
+        // Score the threat level for each target ship
+        struct Candidate
+        {
+            double score;
+            int i;
+        };
+        std::vector<Candidate> candidates;
+        for (int i = 0; i < c; i++)
+        {
+            double tcpa = tcpa_list[i];
+            double dcpa = dcpa_list[i];
+            double rr   = range_rate_list[i];
+
+            // Colav status
+            // Active if there exists target with (in order):
+            // dcpa < danger_zone_radius -> If it is going to violate the safety region
+            // tcpa > 0                  -> If collision will happen in the future
+            // tcpa < T_lookahead        -> If collision will happen soon
+            // rr   < 0 (ideally)        -> Ideally is closing in
+            // (A NaN tcpa passes the two tcpa checks, as in Python)
+            if (dcpa > danger_zone_radius)
+            {
+                continue;
+            }
+            if (tcpa <= 0)
+            {
+                continue;
+            }
+            if (tcpa > T_lookahead)
+            {
+                continue;
+            }
+            if (rr >= 0)
+            {
+                continue;
+            }
+
+            // Risk score
+            double tcpa_score = clip(1.0 - tcpa / T_lookahead, 0.0, 1.0);
+            double dcpa_score = clip(1.0 - dcpa / danger_zone_radius, 0.0, 1.0);
+            double rr_score   = clip(-rr / own_ship_sog_max, 0.0, 1.0);
+
+            // All coeffs must sum to 1
+            double tcpa_coeff = 0.4;
+            double dcpa_coeff = 0.4;
+            double rr_coeff   = 0.2;
+            double score      = (tcpa_coeff * tcpa_score) + (dcpa_coeff * dcpa_score) + (rr_coeff * rr_score);
+            candidates.push_back({score, i});
+        }
+
+        // OUTPUTS
+        colav_active = !candidates.empty();
+        // Reset outputs for all targets
+        for (int i = 0; i < 3; i++)
+        {
+            risk_score_tar[i]    = 0.0;
+            encounter_wrt_tar[i] = ENCOUNTER_NONE;  // No encounter defined
+            role_wrt_tar[i]      = ROLE_NONE;       // No role defined
+        }
+
+        // Collected COLAV command, per target index
+        double hod_list[3];
+        double srf_list[3];
+        int enc_list[3];
+        int rol_list[3];
+
+        // Then update scores encounter and role
+        for (const Candidate& candidate : candidates)
+        {
+            int i = candidate.i;
+            risk_score_tar[i] = candidate.score;
+
+            // Individual encounter classification
+            COLREG_situation_assessment(beta_own_to_tar_list[i], beta_tar_to_own_list[i], range_rate_list[i],
+                                        candidate.score, turning_direction,
+                                        enc_list[i], rol_list[i], hod_list[i], srf_list[i]);
+
+            // Individual encounter and role outputs
+            encounter_wrt_tar[i] = enc_list[i];
+            role_wrt_tar[i]      = rol_list[i];
+        }
+
+        // Index Hold Logic
+        auto is_still_candidate = [&](int i)
+        {
+            return (tcpa_list[i] > 0.0) && (range_rate_list[i] < 0.0) && (dcpa_list[i] <= danger_zone_radius);
+        };
+
+        // If the prioritized target is no longer a threat, (or the held target index is invalid) release the hold
+        if (prioritize_one_target)
+        {
+            if ((held_target_idx < 0) || (held_target_idx >= c) || (!is_still_candidate(held_target_idx)))
+            {
+                prioritize_one_target = false;
+                timer = 0.0;
+            }
+        }
+
+        // Get the maximum score, then respons, else do nothing
+        if (!candidates.empty())
+        {
+            // Same as Python max(candidates, key=score): the first of equal scores is kept
+            Candidate best = candidates[0];
+            for (const Candidate& candidate : candidates)
+            {
+                if (candidate.score > best.score)
+                {
+                    best = candidate;
+                }
+            }
+            int idx = best.i;
+
+            // Prioritize one_target if multiple ship in vicinity (and not yet prioritizing one target)
+            // Start tracking the target
+            if (candidates.size() > 1 && !prioritize_one_target)
+            {
+                held_target_idx       = idx;
+                prioritize_one_target = true;  // PRIORITIZING ONLY HAPPEN WHEN WE HAVE >1 CANDIDATES
+                timer                 = 0.0;
+            }
+
+            // If prioritize one target use held_target_idx, else use idx
+            ship_priority_idx = prioritize_one_target ? held_target_idx : idx;
+
+            // OUTPUTS: the COLAV command, encounter and role of the best target
+            colav_speed_reduction_factor = srf_list[idx];
+            colav_heading_offset_deg     = hod_list[idx];
+            held_encounter_status        = enc_list[idx];
+            held_role_status             = rol_list[idx];
+
+            if (prioritize_one_target)
+            {
+                timer += step_size;
+                if (timer >= hold_time)
+                {
+                    prioritize_one_target = false;
+                    timer = 0.0;
+                }
+            }
+        }
+        else
+        {
+            // OUTPUTS
+            colav_speed_reduction_factor = 1.0;
+            colav_heading_offset_deg     = 0.0;  // OUTPUT
+            held_encounter_status        = 0;
+            held_role_status             = 0;
+
+            // No target ship is prioritized
+            ship_priority_idx = -1;
+        }
+    }
+    catch (const std::exception& e)
+    {
+        // IMPORTANT: do not crash host
+        std::cout << "[CollisionAvoidanceCOLREGS] ERROR t=" << current_time << " dt=" << step_size << ": " << e.what() << std::endl;
+
+        // Freeze dynamics (keep last state/outputs)
+        colav_speed_reduction_factor = 1.0;
+        colav_heading_offset_deg     = 0.0;  // OUTPUT
+        colav_active                 = false;
+        ship_collision               = false;
+        held_encounter_status        = 0;
+        held_role_status             = 0;
+    }
+}
+
+void MODEL_IDENTIFIER::DoStep(const double globalTime)
+{
+    do_step(time, globalTime - time);
+    SystemBaseWithSolvers::DoStep(globalTime);
+}

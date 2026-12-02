@@ -30,7 +30,9 @@ class EBASTv2Env(gym.Env):
                  spawn_requests_bank,
                  skip_map_evaluation: bool=True,
                  custom_pos_bound: dict=None,
-                 use_fmpy: bool=False):
+                 use_fmpy: bool=True,
+                 debug: bool=False,
+                 detailed_reward=False):
         # Decide which orchestrator to use
         # If FMPy
         if use_fmpy:
@@ -38,6 +40,7 @@ class EBASTv2Env(gym.Env):
         # If Libcosimpy
         else:
             from orchestrator.sit_cosim import ShipInTransitCoSimulation
+            
         self.use_fmpy                   = use_fmpy
         self.orchestrator               = ShipInTransitCoSimulation
         
@@ -100,6 +103,13 @@ class EBASTv2Env(gym.Env):
         
         # Initialize observation space
         self._init_observation_space(custom_pos_bound)
+        
+        # Flag for detailed reward
+        self.detailed_reward    = detailed_reward
+        
+        # For Debug
+        self.debug              = debug
+        self.debug_step_counter = 0
         
     
     def set_for_training(self):
@@ -579,7 +589,6 @@ class EBASTv2Env(gym.Env):
                     slaveVar="scope_length",
                     value=scope_length
                 )
-                
         # Step up the simulator
         self.instance.step()
     
@@ -595,6 +604,13 @@ class EBASTv2Env(gym.Env):
         self.nearest_dist_dict  = self._get_distances_to_own_ship()
 
         while not any_request:
+            if self.debug:
+                print(
+                    f"[ADVANCE] waiting for captain-intent request, "
+                    f"time={self.instance.time:.2f}, stopTime={self.instance.stopTime:.2f}, "
+                    f"use_fmpy={self.use_fmpy}",
+                    flush=True,
+                )
             # Simulator integration
             self._step(action_dict)
             
@@ -641,6 +657,16 @@ class EBASTv2Env(gym.Env):
         """
            The method is used to step up the Reinforcement Learning step. 
         """
+        ## DEBUG
+        if self.debug:
+            self.debug_step_counter = getattr(self, "debug_step_counter", 0) + 1
+
+            if self.debug_step_counter == 1:
+                print("[STEP] first step reached", flush=True)
+
+            if self.debug_step_counter % 50 == 0:
+                print(f"[STEP] step={self.debug_step_counter}", flush=True)
+        
         # Get the action masks
         observation     = self._get_obs()
         action_masks    = observation["action_masks"].astype(bool)
@@ -676,16 +702,16 @@ class EBASTv2Env(gym.Env):
         # Reward computation
         scope_angles            = [act[0] for act in action]
         prev_scope_angles       = self.prev_scope_angels
-        IW_sampling_data        = [self.instance.IW_sampling_data[sid] for sid in self.ts_iw_id]
-        last_frame              = [next(reversed(datum)) for datum in IW_sampling_data]
-        IW_coordinates          = [datum[frame]["sampled_inter_wps"][-1] for datum, frame in zip(IW_sampling_data, last_frame)]
+        # IW_sampling_data        = [self.instance.IW_sampling_data[sid] for sid in self.ts_iw_id]
+        # last_frame              = [next(reversed(datum)) for datum in IW_sampling_data]
+        # IW_coordinates          = [datum[frame]["sampled_inter_wps"][-1] for datum, frame in zip(IW_sampling_data, last_frame)]
         args                    = (self.os_id, self.ts_id, self.ts_iw_idx,
                                    self.instance.stop_info, self.n_ts,
-                                   self.reward_components, self.finish_intercept_flags,
+                                   self.reward_components,
                                    self.skip_map_evaluation,
                                    self.ts_iw_id , self.nearest_dist_dict,
                                    self.remaining_requests_bound,
-                                   self.max_scope_angles, IW_coordinates,
+                                   self.max_scope_angles, self.detailed_reward,
                                    scope_angles, prev_scope_angles,
                                    action_masks, self.routes_cog_ned_deg)
         reward                  = compute_reward(self._denormalize_observation(observation), args)     # Use denormalized observation
@@ -701,26 +727,66 @@ class EBASTv2Env(gym.Env):
         self.truncated_list.append(truncated)
         self.info_list.append(truncated)
         self.event_timestamp_list.append(self.instance.time)
+        
+        if (terminated or truncated) and self.debug:
+            print(
+                f"[STEP] episode ended: step={self.debug_step_counter}, "
+                f"terminated={terminated}, truncated={truncated}",
+                flush=True
+            )
 
         return observation, reward, terminated, truncated, info
     
+    
+    def _discard_instance(self):
+        """
+        Drop the current simulator instance.
+
+        For libcosimpy, this does not guarantee immediate release of all
+        native allocations. Full process termination remains the strongest
+        cleanup boundary.
+        """
+        self.instance = None
+    
+    
+    def close(self):
+        """
+        Clean up the environment when the environment itself is destroyed.
+
+        Note:
+            For the libcosimpy backend, dropping the Python reference does not
+            guarantee that all native memory is returned while the worker process
+            remains alive. The definitive cleanup boundary is termination of the
+            SubprocVecEnv worker process.
+        """
+        if getattr(self, "instance", None) is not None:
+            self._discard_instance()
+
+        super().close()
+        
     
     def reset(self, seed: Optional[int] = None, options: Optional[dict] = None, specific_case_idx=None):
         """
             Reset the environment all together
         """
-        # First empty the instance if it exists already
-        if getattr(self, "instance", None) is not None:
-            self.instance = None
+        # # First empty the instance if it exists already
+        # if getattr(self, "instance", None) is not None:
+        #     self.instance = None
         
         # IMPORTANT: Seed the random number generator
+        if self.debug:
+            print("[RESET] start", flush=True)
         super().reset(seed=seed)
+        
         self.np_random, _ = gym.utils.seeding.np_random(seed)
         
         # Do repeated attempts of reset until an event happened
         max_attempts = 20
 
-        for attempt in range(max_attempts):            
+        for attempt in range(max_attempts):
+            if self.debug:
+                print(f"[RESET] attempt {attempt + 1}/{max_attempts}", flush=True)
+            
             # Run the simulator until at least one of the enabled ship request captaint intent
             self.terminated         = False
             self.truncated          = False
@@ -732,6 +798,8 @@ class EBASTv2Env(gym.Env):
                 case_idx                = int(self.np_random.integers(0, self.start_eval_case_id))
             else:
                 case_idx                = int(self.np_random.integers(self.start_eval_case_id, self.n_spawn_cases))
+            if self.debug:
+                print(f"[RESET] selected case_idx={case_idx}", flush=True)
             
             # Use Ship Traffic Generator to generates collision encounter case
             config                      = load_base_config(self.config_path)
@@ -749,9 +817,6 @@ class EBASTv2Env(gym.Env):
             # Spawn request
             self.routes_cog_ned_deg     = []
             
-            # Initial intercept scope angle pass flag
-            self.finish_intercept_flags = [False] * self.n_ts_iw
-            
             for ts_id in self.ts_iw_id:
                 north_route         = spawn_requests[ts_id]["north_route"]
                 east_route          = spawn_requests[ts_id]["east_route"]
@@ -765,7 +830,11 @@ class EBASTv2Env(gym.Env):
                 
 
             # Instantiate the ShipInTransitCoSimulation
-            # FMPy
+            if self.debug:
+                print("[RESET] before orchestrator instantiate/reset", flush=True)
+            # -------------------------
+            # FMPy backend
+            # -------------------------
             if self.use_fmpy:
                 if self.instance is None:
                     self.instance = self.orchestrator(
@@ -775,12 +844,22 @@ class EBASTv2Env(gym.Env):
                         skip_map_evaluation=self.skip_map_evaluation,
                         IW_sampling_animated=True
                     )
+                    if self.debug:
+                        print("[RESET] FMPy ShipInTransitCosimulation instantiated", flush=True)
                 else:
                     self.instance.RespawnAndReset(config=config,
                                                   spawn_requests=spawn_requests,
                                                   ROOT=self.ROOT)
-            # Libcosimpy
+                    if self.debug:
+                        print("[RESET] FMPy ShipInTransitCosimulation reset", flush=True)
+            # -------------------------
+            # Libcosimpy backend
+            # -------------------------
             else:
+                # libcosimpy backend cannot reset the existing FMUs.
+                # Drop the old simulator and construct a completely new one.
+                self._discard_instance()
+                
                 self.instance = self.orchestrator(
                     config=config,
                     spawn_requests=spawn_requests,
@@ -788,6 +867,9 @@ class EBASTv2Env(gym.Env):
                     skip_map_evaluation=self.skip_map_evaluation,
                     IW_sampling_animated=True
                 )
+
+                if self.debug:
+                    print("[RESET] Libcosimpy ShipInTransitCosimulation instantiated", flush=True)
             
             # List for recording one episode
             self.obs_list                   = []
@@ -798,27 +880,26 @@ class EBASTv2Env(gym.Env):
             self.event_timestamp_list       = []
             
             # Reward container
-            self.reward_list                            = []
-            self.reward_components = {
-                "own_ship_collision_rewards"                : [],
-                "own_ship_grounding_rewards"                : [],
-                "own_ship_navigational_failure_rewards"     : [],
-                "own_ship_reaches_end_waypoint_rewards"     : [],
-                "tar_ships_collision_rewards"               : [],
-                "tar_ships_grounding_rewards"               : [],
-                "tar_ships_navigation_failure_rewards"      : [],
-                "tar_ships_reaches_end_waypoint_rewards"    : [],
-                "nearest_distance_rewards"                  : [],
-                "nearest_distance_iw_rewards"               : [],
-                "nearest_distance_roa_rewards"              : [],
-                "total_distance_rewards"                    : [],
-                "scope_angle_request_done_rewards"          : [],
-                "scope_angle_change_log_likelihood_rewards" : [],  
-                "intercept_scope_angle_rewards"             : [],
-            }
+            self.reward_list                = []
+            if self.detailed_reward:
+                self.reward_components = {
+                    "termination_reward"                        : [],
+                    "final_distance_reward"                     : None,
+                    "non_termination_reward"                    : [],
+                    "scope_angle_change_log_likelihood_rewards" : [],
+                    "intercept_scope_angle_rewards"             : []
+                }
+            else:
+                self.reward_components = {
+                    "termination_reward"        : [],
+                    "non_termination_reward"    : [],
+                }
             
             # Prev_action recorder (initiated at 0.0 degree)
             self.prev_scope_angels          = [0.0] * self.n_ts_iw
+            
+            if self.debug:
+                print("[RESET] searching event ...", flush=True)
             
             # Advance the simulation until an event is found
             found_event = self._advance_until_next_event()
@@ -826,6 +907,9 @@ class EBASTv2Env(gym.Env):
             # If an event is encountered, output observation and info as a valid
             # reset attempt
             if found_event:
+                if self.debug:
+                    print("[RESET] event found!", flush=True)
+                
                 observation = self._get_obs()
                 info = self._get_info(reset_attempts=attempt + 1,
                                       case_idx=case_idx)

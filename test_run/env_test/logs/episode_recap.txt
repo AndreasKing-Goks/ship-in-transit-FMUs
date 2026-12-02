@@ -4,8 +4,8 @@ Episode Recap
 Own ship ID                              : OS0
 Target ship IDs                          : ['TS1', 'TS2']
 IW-enabled target ship IDs               : ['TS1', 'TS2']
-Number of recorded observations          : 9
-Number of recorded transitions           : 8
+Number of recorded observations          : 8
+Number of recorded transitions           : 7
 
 Spawn requests bank path:
   -> .\train_ast\spawn_request_bank.pkl.
@@ -55,44 +55,28 @@ Positional observation space bound [min, max]:
 ----------------------------------------------------------------------------------------------------
 TRANSITION 1
 ----------------------------------------------------------------------------------------------------
-Simulation time before action            : 0.0 s
-Simulation time after action             : 0.0 s
+Simulation time before action            : 255.0 s
+Simulation time after action             : 410.0 s
 Terminated                               : False
 Truncated                                : False
-Total Reward                             : 1.3327379252103033
-  > Termination Rewards
-    - Own Ship Collision                 : 0.0
-    - Own Ship Grounding                 : 0.0
-    - Own Ship Navigational Failure      : 0.0
-    - Own Ship Reaches End Waypoint      : 0.0
-    - Target Ships Collision             : 0.0
-    - Target Ships Grounding             : 0.0
-    - Target Ships Navigation Failure    : 0.0
-    - Target Ships Reaches End Waypoint  : 0.0
-  > Non-termination Rewards
-    - Scope Angle Request Done           : -0.1500
+Total Reward                             : -2.2698885278624963
+  > Termination Rewards                  : None
+     - Final Distance Rewards            : None
+  > Non-termination Rewards              : -2.2698885278624963
     - Scope Angle Change Log Likelihood  : -0.022055555884208943
-    - Intercepting Scope Angle           : 1.493763085201817
-    - Proximity based                    : 0.011030401853159512
-      Average of three reward components
-      > Nearest Distance
-        0.007404867481247918
-      > Nearest Distance IW
-        0.018281470984220505
-      > Nearest Distance ROA
-        0.007404867094010115
+    - Intercepting Scope Angle           : -2.2478329719782875
 
 [OBSERVATION BEFORE ACTION - DENORMALIZED]
 
-COLAV states                             : [0.23552844, 0.32339287] [%, deg]
+COLAV states                             : [0.22859079, 0.9547081] [%, deg]
 Action masks                             : [1, 1]
 
 Own ship [OS0]
-  Position/state vector                  : [908.3, 239.7, 0.3] [m, m, deg]
+  Position/state vector                  : [918.8, 242.5, 0.3] [m, m, deg]
   Cross-track error                      : -3.6 [m]
-  Rudder angle                           : 0.2 [deg]
-  Throttle                               : 0.242892 [%]
-  Forward speed                          : 4.455601 [m/s]
+  Rudder angle                           : 1.0 [deg]
+  Throttle                               : 0.249365 [%]
+  Forward speed                          : 4.263204 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -132,15 +116,15 @@ IW action for target ship [TS2]
 
 [OBSERVATION AFTER ACTION - DENORMALIZED]
 
-COLAV states                             : [0.2202965, 0.537447] [%, deg]
+COLAV states                             : [0.16611636, 1.3514004] [%, deg]
 Action masks                             : [0, 1]
 
 Own ship [OS0]
-  Position/state vector                  : [1630.9, 433.4, 0.3] [m, m, deg]
+  Position/state vector                  : [1653.2, 439.5, 0.3] [m, m, deg]
   Cross-track error                      : -3.5 [m]
-  Rudder angle                           : 0.5 [deg]
-  Throttle                               : 0.228281 [%]
-  Forward speed                          : 4.863919 [m/s]
+  Rudder angle                           : 1.3 [deg]
+  Throttle                               : 0.180148 [%]
+  Forward speed                          : 4.858295 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -159,44 +143,28 @@ Target ships
 ----------------------------------------------------------------------------------------------------
 TRANSITION 2
 ----------------------------------------------------------------------------------------------------
-Simulation time before action            : 0.0 s
-Simulation time after action             : 0.0 s
+Simulation time before action            : 410.0 s
+Simulation time after action             : 875.0 s
 Terminated                               : False
 Truncated                                : False
-Total Reward                             : 1.3253765325123152
-  > Termination Rewards
-    - Own Ship Collision                 : 0.0
-    - Own Ship Grounding                 : 0.0
-    - Own Ship Navigational Failure      : 0.0
-    - Own Ship Reaches End Waypoint      : 0.0
-    - Target Ships Collision             : 0.0
-    - Target Ships Grounding             : 0.0
-    - Target Ships Navigation Failure    : 0.0
-    - Target Ships Reaches End Waypoint  : 0.0
-  > Non-termination Rewards
-    - Scope Angle Request Done           : -0.3000
+Total Reward                             : -0.0021140648978688697
+  > Termination Rewards                  : None
+     - Final Distance Rewards            : None
+  > Non-termination Rewards              : -0.0021140648978688697
     - Scope Angle Change Log Likelihood  : 0.0
-    - Intercepting Scope Angle           : 1.5991800240500553
-    - Proximity based                    : 0.026196520383188888
-      Average of three reward components
-      > Nearest Distance
-        0.027461508974521657
-      > Nearest Distance IW
-        0.02366657368838787
-      > Nearest Distance ROA
-        0.027461478486657143
+    - Intercepting Scope Angle           : -0.0021140648978688697
 
 [OBSERVATION BEFORE ACTION - DENORMALIZED]
 
-COLAV states                             : [0.2202965, 0.537447] [%, deg]
+COLAV states                             : [0.16611636, 1.3514004] [%, deg]
 Action masks                             : [0, 1]
 
 Own ship [OS0]
-  Position/state vector                  : [1630.9, 433.4, 0.3] [m, m, deg]
+  Position/state vector                  : [1653.2, 439.5, 0.3] [m, m, deg]
   Cross-track error                      : -3.5 [m]
-  Rudder angle                           : 0.5 [deg]
-  Throttle                               : 0.228281 [%]
-  Forward speed                          : 4.863919 [m/s]
+  Rudder angle                           : 1.3 [deg]
+  Throttle                               : 0.180148 [%]
+  Forward speed                          : 4.858295 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -236,15 +204,15 @@ IW action for target ship [TS2]
 
 [OBSERVATION AFTER ACTION - DENORMALIZED]
 
-COLAV states                             : [0.23503882, 2.163292] [%, deg]
+COLAV states                             : [0.22604543, 1.3395061] [%, deg]
 Action masks                             : [1, 1]
 
 Own ship [OS0]
-  Position/state vector                  : [3873.1, 1033.3, 0.3] [m, m, deg]
-  Cross-track error                      : -4.3 [m]
-  Rudder angle                           : 2.0 [deg]
-  Throttle                               : 0.239196 [%]
-  Forward speed                          : 4.946575 [m/s]
+  Position/state vector                  : [3891.8, 1038.4, 0.3] [m, m, deg]
+  Cross-track error                      : -4.2 [m]
+  Rudder angle                           : 1.4 [deg]
+  Throttle                               : 0.225121 [%]
+  Forward speed                          : 5.029824 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -263,44 +231,28 @@ Target ships
 ----------------------------------------------------------------------------------------------------
 TRANSITION 3
 ----------------------------------------------------------------------------------------------------
-Simulation time before action            : 0.0 s
-Simulation time after action             : 0.0 s
+Simulation time before action            : 875.0 s
+Simulation time after action             : 1375.0 s
 Terminated                               : False
 Truncated                                : False
-Total Reward                             : 0.45476115005472384
-  > Termination Rewards
-    - Own Ship Collision                 : 0.0
-    - Own Ship Grounding                 : 0.0
-    - Own Ship Navigational Failure      : 0.0
-    - Own Ship Reaches End Waypoint      : 0.0
-    - Target Ships Collision             : 0.0
-    - Target Ships Grounding             : 0.0
-    - Target Ships Navigation Failure    : 0.0
-    - Target Ships Reaches End Waypoint  : 0.0
-  > Non-termination Rewards
-    - Scope Angle Request Done           : -0.3750
-    - Scope Angle Change Log Likelihood  : -0.03472222273962365
-    - Intercepting Scope Angle           : 0.7609544925338745
-    - Proximity based                    : 0.10352888026047304
-      Average of three reward components
-      > Nearest Distance
-        0.07993118668224079
-      > Nearest Distance IW
-        0.15072430670261383
-      > Nearest Distance ROA
-        0.07993114739656448
+Total Reward                             : -2.177473968752446
+  > Termination Rewards                  : None
+     - Final Distance Rewards            : None
+  > Non-termination Rewards              : -2.177473968752446
+    - Scope Angle Change Log Likelihood  : -0.03505555608620246
+    - Intercepting Scope Angle           : -2.1424184126662436
 
 [OBSERVATION BEFORE ACTION - DENORMALIZED]
 
-COLAV states                             : [0.23503882, 2.163292] [%, deg]
+COLAV states                             : [0.22604543, 1.3395061] [%, deg]
 Action masks                             : [1, 1]
 
 Own ship [OS0]
-  Position/state vector                  : [3873.1, 1033.3, 0.3] [m, m, deg]
-  Cross-track error                      : -4.3 [m]
-  Rudder angle                           : 2.0 [deg]
-  Throttle                               : 0.239196 [%]
-  Forward speed                          : 4.946575 [m/s]
+  Position/state vector                  : [3891.8, 1038.4, 0.3] [m, m, deg]
+  Cross-track error                      : -4.2 [m]
+  Rudder angle                           : 1.4 [deg]
+  Throttle                               : 0.225121 [%]
+  Forward speed                          : 5.029824 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -319,8 +271,8 @@ Target ships
 [ACTION]
 A single action consists of [scope angle, scope length] * number of target ships with IW sampler enabled.
 
-Raw normalized action vector             : [0.8333333730697632, -0.23076921701431274, -0.4333333373069763, -0.5384615659713745]
-Denormalized action vector               : [25.0, 3500.0, -13.0, 2500.0]
+Raw normalized action vector             : [0.8333333730697632, -0.23076921701431274, -0.5, -0.5384615659713745]
+Denormalized action vector               : [25.0, 3500.0, -15.0, 2500.0]
 
 IW action for target ship [TS1]
   Normalized scope angle                 : 0.8333333730697632
@@ -331,24 +283,24 @@ IW action for target ship [TS1]
   Scope length bounds m                  : [1000, 7500]
 
 IW action for target ship [TS2]
-  Normalized scope angle                 : -0.4333333373069763
+  Normalized scope angle                 : -0.5
   Normalized scope length                : -0.5384615659713745
-  Scope angle deg                        : -13.0
+  Scope angle deg                        : -15.0
   Scope length m                         : 2500.0
   Scope angle bounds deg                 : [-30, 30]
   Scope length bounds m                  : [1000, 7500]
 
 [OBSERVATION AFTER ACTION - DENORMALIZED]
 
-COLAV states                             : [0.24999535, 0.754467] [%, deg]
+COLAV states                             : [0.23711339, 1.4417152] [%, deg]
 Action masks                             : [0, 1]
 
 Own ship [OS0]
-  Position/state vector                  : [6287.0, 1679.5, 0.3] [m, m, deg]
+  Position/state vector                  : [6306.4, 1684.7, 0.3] [m, m, deg]
   Cross-track error                      : -4.9 [m]
-  Rudder angle                           : 0.6 [deg]
-  Throttle                               : 0.250988 [%]
-  Forward speed                          : 4.979198 [m/s]
+  Rudder angle                           : 1.4 [deg]
+  Throttle                               : 0.238499 [%]
+  Forward speed                          : 4.979296 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -358,8 +310,8 @@ Target ships
     Action mask                          : 0
     Remaining requests                   : 3
   Target ship [TS2]
-    Position/state vector                : [16639.7, -1911.3, 2.2] [m, m, deg]
-    Forward speed                        : 4.981848 [m/s]
+    Position/state vector                : [16702.4, -1864.9, 2.2] [m, m, deg]
+    Forward speed                        : 4.981960 [m/s]
     IW-enabled                           : True
     Action mask                          : 1
     Remaining requests                   : 2
@@ -367,44 +319,28 @@ Target ships
 ----------------------------------------------------------------------------------------------------
 TRANSITION 4
 ----------------------------------------------------------------------------------------------------
-Simulation time before action            : 0.0 s
-Simulation time after action             : 0.0 s
+Simulation time before action            : 1375.0 s
+Simulation time after action             : 1580.0 s
 Terminated                               : False
 Truncated                                : False
-Total Reward                             : 0.7202757996722458
-  > Termination Rewards
-    - Own Ship Collision                 : 0.0
-    - Own Ship Grounding                 : 0.0
-    - Own Ship Navigational Failure      : 0.0
-    - Own Ship Reaches End Waypoint      : 0.0
-    - Target Ships Collision             : 0.0
-    - Target Ships Grounding             : 0.0
-    - Target Ships Navigation Failure    : 0.0
-    - Target Ships Reaches End Waypoint  : 0.0
-  > Non-termination Rewards
-    - Scope Angle Request Done           : -0.6000
-    - Scope Angle Change Log Likelihood  : -0.0008888889021343663
-    - Intercepting Scope Angle           : 1.197842284300206
-    - Proximity based                    : 0.12332242811603215
-      Average of three reward components
-      > Nearest Distance
-        0.11519316836842496
-      > Nearest Distance IW
-        0.13958097994327545
-      > Nearest Distance ROA
-        0.11519313603639603
+Total Reward                             : -0.002721995674938455
+  > Termination Rewards                  : None
+     - Final Distance Rewards            : None
+  > Non-termination Rewards              : -0.002721995674938455
+    - Scope Angle Change Log Likelihood  : 0.0
+    - Intercepting Scope Angle           : -0.002721995674938455
 
 [OBSERVATION BEFORE ACTION - DENORMALIZED]
 
-COLAV states                             : [0.24999535, 0.754467] [%, deg]
+COLAV states                             : [0.23711339, 1.4417152] [%, deg]
 Action masks                             : [0, 1]
 
 Own ship [OS0]
-  Position/state vector                  : [6287.0, 1679.5, 0.3] [m, m, deg]
+  Position/state vector                  : [6306.4, 1684.7, 0.3] [m, m, deg]
   Cross-track error                      : -4.9 [m]
-  Rudder angle                           : 0.6 [deg]
-  Throttle                               : 0.250988 [%]
-  Forward speed                          : 4.979198 [m/s]
+  Rudder angle                           : 1.4 [deg]
+  Throttle                               : 0.238499 [%]
+  Forward speed                          : 4.979296 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -414,8 +350,8 @@ Target ships
     Action mask                          : 0
     Remaining requests                   : 3
   Target ship [TS2]
-    Position/state vector                : [16639.7, -1911.3, 2.2] [m, m, deg]
-    Forward speed                        : 4.981848 [m/s]
+    Position/state vector                : [16702.4, -1864.9, 2.2] [m, m, deg]
+    Forward speed                        : 4.981960 [m/s]
     IW-enabled                           : True
     Action mask                          : 1
     Remaining requests                   : 2
@@ -444,15 +380,15 @@ IW action for target ship [TS2]
 
 [OBSERVATION AFTER ACTION - DENORMALIZED]
 
-COLAV states                             : [0.24385002, -0.20125961] [%, deg]
+COLAV states                             : [0.24762559, 0.08547592] [%, deg]
 Action masks                             : [1, 0]
 
 Own ship [OS0]
-  Position/state vector                  : [7276.8, 1945.1, 0.3] [m, m, deg]
-  Cross-track error                      : -4.5 [m]
-  Rudder angle                           : 0.0 [deg]
-  Throttle                               : 0.240667 [%]
-  Forward speed                          : 5.039871 [m/s]
+  Position/state vector                  : [7295.0, 1950.5, 0.3] [m, m, deg]
+  Cross-track error                      : -4.0 [m]
+  Rudder angle                           : 0.1 [deg]
+  Throttle                               : 0.246643 [%]
+  Forward speed                          : 5.008207 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -462,8 +398,8 @@ Target ships
     Action mask                          : 1
     Remaining requests                   : 3
   Target ship [TS2]
-    Position/state vector                : [16038.4, -1082.0, 2.2] [m, m, deg]
-    Forward speed                        : 5.010170 [m/s]
+    Position/state vector                : [16109.1, -1030.1, 2.2] [m, m, deg]
+    Forward speed                        : 5.009126 [m/s]
     IW-enabled                           : True
     Action mask                          : 0
     Remaining requests                   : 1
@@ -471,44 +407,28 @@ Target ships
 ----------------------------------------------------------------------------------------------------
 TRANSITION 5
 ----------------------------------------------------------------------------------------------------
-Simulation time before action            : 0.0 s
-Simulation time after action             : 0.0 s
+Simulation time before action            : 1580.0 s
+Simulation time after action             : 1875.0 s
 Terminated                               : False
 Truncated                                : False
-Total Reward                             : 0.03774849811235281
-  > Termination Rewards
-    - Own Ship Collision                 : 0.0
-    - Own Ship Grounding                 : 0.0
-    - Own Ship Navigational Failure      : 0.0
-    - Own Ship Reaches End Waypoint      : 0.0
-    - Target Ships Collision             : 0.0
-    - Target Ships Grounding             : 0.0
-    - Target Ships Navigation Failure    : 0.0
-    - Target Ships Reaches End Waypoint  : 0.0
-  > Non-termination Rewards
-    - Scope Angle Request Done           : -0.4500
+Total Reward                             : -4.252202349714815
+  > Termination Rewards                  : None
+     - Final Distance Rewards            : None
+  > Non-termination Rewards              : -4.252202349714815
     - Scope Angle Change Log Likelihood  : -0.1041666708058781
-    - Intercepting Scope Angle           : 0.3183091030545551
-    - Proximity based                    : 0.27360608374506923
-      Average of three reward components
-      > Nearest Distance
-        0.19584517763348494
-      > Nearest Distance IW
-        0.42912814021110535
-      > Nearest Distance ROA
-        0.19584493339061737
+    - Intercepting Scope Angle           : -4.148035678908937
 
 [OBSERVATION BEFORE ACTION - DENORMALIZED]
 
-COLAV states                             : [0.24385002, -0.20125961] [%, deg]
+COLAV states                             : [0.24762559, 0.08547592] [%, deg]
 Action masks                             : [1, 0]
 
 Own ship [OS0]
-  Position/state vector                  : [7276.8, 1945.1, 0.3] [m, m, deg]
-  Cross-track error                      : -4.5 [m]
-  Rudder angle                           : 0.0 [deg]
-  Throttle                               : 0.240667 [%]
-  Forward speed                          : 5.039871 [m/s]
+  Position/state vector                  : [7295.0, 1950.5, 0.3] [m, m, deg]
+  Cross-track error                      : -4.0 [m]
+  Rudder angle                           : 0.1 [deg]
+  Throttle                               : 0.246643 [%]
+  Forward speed                          : 5.008207 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -518,8 +438,8 @@ Target ships
     Action mask                          : 1
     Remaining requests                   : 3
   Target ship [TS2]
-    Position/state vector                : [16038.4, -1082.0, 2.2] [m, m, deg]
-    Forward speed                        : 5.010170 [m/s]
+    Position/state vector                : [16109.1, -1030.1, 2.2] [m, m, deg]
+    Forward speed                        : 5.009126 [m/s]
     IW-enabled                           : True
     Action mask                          : 0
     Remaining requests                   : 1
@@ -548,15 +468,15 @@ IW action for target ship [TS2]
 
 [OBSERVATION AFTER ACTION - DENORMALIZED]
 
-COLAV states                             : [0.2648046, -1.8280048] [%, deg]
+COLAV states                             : [0.26944488, -0.18995857] [%, deg]
 Action masks                             : [0, 1]
 
 Own ship [OS0]
-  Position/state vector                  : [8689.2, 2323.1, 0.3] [m, m, deg]
-  Cross-track error                      : -5.2 [m]
-  Rudder angle                           : 1.0 [deg]
-  Throttle                               : 0.564434 [%]
-  Forward speed                          : 4.590933 [m/s]
+  Position/state vector                  : [8706.7, 2328.2, 0.3] [m, m, deg]
+  Cross-track error                      : -4.8 [m]
+  Rudder angle                           : 1.1 [deg]
+  Throttle                               : 0.570181 [%]
+  Forward speed                          : 4.596787 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -566,8 +486,8 @@ Target ships
     Action mask                          : 0
     Remaining requests                   : 2
   Target ship [TS2]
-    Position/state vector                : [15186.1, 123.0, 2.2] [m, m, deg]
-    Forward speed                        : 5.005813 [m/s]
+    Position/state vector                : [15256.6, 174.6, 2.2] [m, m, deg]
+    Forward speed                        : 5.005891 [m/s]
     IW-enabled                           : True
     Action mask                          : 1
     Remaining requests                   : 1
@@ -575,44 +495,28 @@ Target ships
 ----------------------------------------------------------------------------------------------------
 TRANSITION 6
 ----------------------------------------------------------------------------------------------------
-Simulation time before action            : 0.0 s
-Simulation time after action             : 0.0 s
+Simulation time before action            : 1875.0 s
+Simulation time after action             : 2280.0 s
 Terminated                               : False
 Truncated                                : False
-Total Reward                             : 0.7154793553059599
-  > Termination Rewards
-    - Own Ship Collision                 : 0.0
-    - Own Ship Grounding                 : 0.0
-    - Own Ship Navigational Failure      : 0.0
-    - Own Ship Reaches End Waypoint      : 0.0
-    - Target Ships Collision             : 0.0
-    - Target Ships Grounding             : 0.0
-    - Target Ships Navigation Failure    : 0.0
-    - Target Ships Reaches End Waypoint  : 0.0
-  > Non-termination Rewards
-    - Scope Angle Request Done           : -0.7500
+Total Reward                             : -0.06317128903653962
+  > Termination Rewards                  : None
+     - Final Distance Rewards            : None
+  > Non-termination Rewards              : -0.06317128903653962
     - Scope Angle Change Log Likelihood  : -0.0625
-    - Intercepting Scope Angle           : 0.9781310740672468
-    - Proximity based                    : 0.5498482812387131
-      Average of three reward components
-      > Nearest Distance
-        0.4861890759892411
-      > Nearest Distance IW
-        0.6771668791770935
-      > Nearest Distance ROA
-        0.4861888885498047
+    - Intercepting Scope Angle           : -0.0006712890365396224
 
 [OBSERVATION BEFORE ACTION - DENORMALIZED]
 
-COLAV states                             : [0.2648046, -1.8280048] [%, deg]
+COLAV states                             : [0.26944488, -0.18995857] [%, deg]
 Action masks                             : [0, 1]
 
 Own ship [OS0]
-  Position/state vector                  : [8689.2, 2323.1, 0.3] [m, m, deg]
-  Cross-track error                      : -5.2 [m]
-  Rudder angle                           : 1.0 [deg]
-  Throttle                               : 0.564434 [%]
-  Forward speed                          : 4.590933 [m/s]
+  Position/state vector                  : [8706.7, 2328.2, 0.3] [m, m, deg]
+  Cross-track error                      : -4.8 [m]
+  Rudder angle                           : 1.1 [deg]
+  Throttle                               : 0.570181 [%]
+  Forward speed                          : 4.596787 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -622,8 +526,8 @@ Target ships
     Action mask                          : 0
     Remaining requests                   : 2
   Target ship [TS2]
-    Position/state vector                : [15186.1, 123.0, 2.2] [m, m, deg]
-    Forward speed                        : 5.005813 [m/s]
+    Position/state vector                : [15256.6, 174.6, 2.2] [m, m, deg]
+    Forward speed                        : 5.005891 [m/s]
     IW-enabled                           : True
     Action mask                          : 1
     Remaining requests                   : 1
@@ -631,8 +535,8 @@ Target ships
 [ACTION]
 A single action consists of [scope angle, scope length] * number of target ships with IW sampler enabled.
 
-Raw normalized action vector             : [0.0, -1.0, -0.5, -0.5384615659713745]
-Denormalized action vector               : [0.0, 1000.0, -15.0, 2500.0]
+Raw normalized action vector             : [0.0, -1.0, -0.5, 0.384615421295166]
+Denormalized action vector               : [0.0, 1000.0, -15.0, 5500.0]
 
 IW action for target ship [TS1]
   Normalized scope angle                 : 0.0
@@ -644,23 +548,23 @@ IW action for target ship [TS1]
 
 IW action for target ship [TS2]
   Normalized scope angle                 : -0.5
-  Normalized scope length                : -0.5384615659713745
+  Normalized scope length                : 0.384615421295166
   Scope angle deg                        : -15.0
-  Scope length m                         : 2500.0
+  Scope length m                         : 5500.0
   Scope angle bounds deg                 : [-30, 30]
   Scope length bounds m                  : [1000, 7500]
 
 [OBSERVATION AFTER ACTION - DENORMALIZED]
 
-COLAV states                             : [0.12831849, -0.6284332] [%, deg]
+COLAV states                             : [0.13778609, 0.09395218] [%, deg]
 Action masks                             : [1, 0]
 
 Own ship [OS0]
-  Position/state vector                  : [10644.3, 2962.9, 0.3] [m, m, deg]
-  Cross-track error                      : 105.2 [m]
-  Rudder angle                           : 17.8 [deg]
-  Throttle                               : 0.262866 [%]
-  Forward speed                          : 4.913458 [m/s]
+  Position/state vector                  : [10680.6, 2921.2, 0.3] [m, m, deg]
+  Cross-track error                      : 56.2 [m]
+  Rudder angle                           : 9.5 [deg]
+  Throttle                               : 0.254034 [%]
+  Forward speed                          : 5.302527 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -670,8 +574,8 @@ Target ships
     Action mask                          : 1
     Remaining requests                   : 2
   Target ship [TS2]
-    Position/state vector                : [14013.2, 1775.6, 2.2] [m, m, deg]
-    Forward speed                        : 5.000511 [m/s]
+    Position/state vector                : [14083.6, 1827.2, 2.2] [m, m, deg]
+    Forward speed                        : 5.000546 [m/s]
     IW-enabled                           : True
     Action mask                          : 0
     Remaining requests                   : 0
@@ -679,44 +583,28 @@ Target ships
 ----------------------------------------------------------------------------------------------------
 TRANSITION 7
 ----------------------------------------------------------------------------------------------------
-Simulation time before action            : 0.0 s
-Simulation time after action             : 0.0 s
-Terminated                               : False
+Simulation time before action            : 2280.0 s
+Simulation time after action             : 2715.0 s
+Terminated                               : True
 Truncated                                : False
-Total Reward                             : 0.521243645542629
-  > Termination Rewards
-    - Own Ship Collision                 : 0.0
-    - Own Ship Grounding                 : 0.0
-    - Own Ship Navigational Failure      : 0.0
-    - Own Ship Reaches End Waypoint      : 0.0
-    - Target Ships Collision             : 0.0
-    - Target Ships Grounding             : 0.0
-    - Target Ships Navigation Failure    : 0.0
-    - Target Ships Reaches End Waypoint  : 0.0
-  > Non-termination Rewards
-    - Scope Angle Request Done           : -0.6000
+Total Reward                             : -4.073653105612668
+  > Termination Rewards                  : 0.0
+     - Final Distance Rewards            : None
+  > Non-termination Rewards              : -4.073653105612668
     - Scope Angle Change Log Likelihood  : -0.1388888909584946
-    - Intercepting Scope Angle           : 0.48606733737267505
-    - Proximity based                    : 0.7740652229703064
-      Average of three reward components
-      > Nearest Distance
-        0.8133830029715884
-      > Nearest Distance IW
-        0.8878570795059204
-      > Nearest Distance ROA
-        0.6209555864334106
+    - Intercepting Scope Angle           : -3.934764214654174
 
 [OBSERVATION BEFORE ACTION - DENORMALIZED]
 
-COLAV states                             : [0.12831849, -0.6284332] [%, deg]
+COLAV states                             : [0.13778609, 0.09395218] [%, deg]
 Action masks                             : [1, 0]
 
 Own ship [OS0]
-  Position/state vector                  : [10644.3, 2962.9, 0.3] [m, m, deg]
-  Cross-track error                      : 105.2 [m]
-  Rudder angle                           : 17.8 [deg]
-  Throttle                               : 0.262866 [%]
-  Forward speed                          : 4.913458 [m/s]
+  Position/state vector                  : [10680.6, 2921.2, 0.3] [m, m, deg]
+  Cross-track error                      : 56.2 [m]
+  Rudder angle                           : 9.5 [deg]
+  Throttle                               : 0.254034 [%]
+  Forward speed                          : 5.302527 [m/s]
 
 Target ships
   Target ship [TS1]
@@ -726,8 +614,8 @@ Target ships
     Action mask                          : 1
     Remaining requests                   : 2
   Target ship [TS2]
-    Position/state vector                : [14013.2, 1775.6, 2.2] [m, m, deg]
-    Forward speed                        : 5.000511 [m/s]
+    Position/state vector                : [14083.6, 1827.2, 2.2] [m, m, deg]
+    Forward speed                        : 5.000546 [m/s]
     IW-enabled                           : True
     Action mask                          : 0
     Remaining requests                   : 0
@@ -756,130 +644,32 @@ IW action for target ship [TS2]
 
 [OBSERVATION AFTER ACTION - DENORMALIZED]
 
-COLAV states                             : [0.26017702, -2.5164852] [%, deg]
-Action masks                             : [1, 0]
-
-Own ship [OS0]
-  Position/state vector                  : [13977.2, 3839.8, 0.2] [m, m, deg]
-  Cross-track error                      : 94.6 [m]
-  Rudder angle                           : -4.6 [deg]
-  Throttle                               : 0.247492 [%]
-  Forward speed                          : 5.140672 [m/s]
-
-Target ships
-  Target ship [TS1]
-    Position/state vector                : [11287.3, 3562.6, -0.4] [m, m, deg]
-    Forward speed                        : 5.006652 [m/s]
-    IW-enabled                           : True
-    Action mask                          : 1
-    Remaining requests                   : 1
-  Target ship [TS2]
-    Position/state vector                : [11140.3, 3657.5, 2.7] [m, m, deg]
-    Forward speed                        : 4.997174 [m/s]
-    IW-enabled                           : True
-    Action mask                          : 0
-    Remaining requests                   : 0
-
-----------------------------------------------------------------------------------------------------
-TRANSITION 8
-----------------------------------------------------------------------------------------------------
-Simulation time before action            : 0.0 s
-Simulation time after action             : 0.0 s
-Terminated                               : True
-Truncated                                : False
-Total Reward                             : -2.309163689409095
-  > Termination Rewards
-    - Own Ship Collision                 : 0.0
-    - Own Ship Grounding                 : 0.0
-    - Own Ship Navigational Failure      : 0.0
-    - Own Ship Reaches End Waypoint      : -2.0
-    - Target Ships Collision             : 0.0
-    - Target Ships Grounding             : 0.0
-    - Target Ships Navigation Failure    : 0.0
-    - Target Ships Reaches End Waypoint  : 0.0
-  > Non-termination Rewards
-    - Scope Angle Request Done           : -0.7500
-    - Scope Angle Change Log Likelihood  : 0.0
-    - Intercepting Scope Angle           : 0.0
-    - Proximity based                    : 0.44083631059090495
-      Average of three reward components
-      > Nearest Distance
-        0.6209554231333791
-      > Nearest Distance IW
-        0.47230228781700134
-      > Nearest Distance ROA
-        0.2292512208223343
-
-[OBSERVATION BEFORE ACTION - DENORMALIZED]
-
-COLAV states                             : [0.26017702, -2.5164852] [%, deg]
-Action masks                             : [1, 0]
-
-Own ship [OS0]
-  Position/state vector                  : [13977.2, 3839.8, 0.2] [m, m, deg]
-  Cross-track error                      : 94.6 [m]
-  Rudder angle                           : -4.6 [deg]
-  Throttle                               : 0.247492 [%]
-  Forward speed                          : 5.140672 [m/s]
-
-Target ships
-  Target ship [TS1]
-    Position/state vector                : [11287.3, 3562.6, -0.4] [m, m, deg]
-    Forward speed                        : 5.006652 [m/s]
-    IW-enabled                           : True
-    Action mask                          : 1
-    Remaining requests                   : 1
-  Target ship [TS2]
-    Position/state vector                : [11140.3, 3657.5, 2.7] [m, m, deg]
-    Forward speed                        : 4.997174 [m/s]
-    IW-enabled                           : True
-    Action mask                          : 0
-    Remaining requests                   : 0
-
-[ACTION]
-A single action consists of [scope angle, scope length] * number of target ships with IW sampler enabled.
-
-Raw normalized action vector             : [0.8333333730697632, -0.23076921701431274, 0.0, -1.0]
-Denormalized action vector               : [25.0, 3500.0, 0.0, 1000.0]
-
-IW action for target ship [TS1]
-  Normalized scope angle                 : 0.8333333730697632
-  Normalized scope length                : -0.23076921701431274
-  Scope angle deg                        : 25.0
-  Scope length m                         : 3500.0
-  Scope angle bounds deg                 : [-30, 30]
-  Scope length bounds m                  : [1000, 7500]
-
-IW action for target ship [TS2]
-  Normalized scope angle                 : 0.0
-  Normalized scope length                : -1.0
-  Scope angle deg                        : 0.0
-  Scope length m                         : 1000.0
-  Scope angle bounds deg                 : [-30, 30]
-  Scope length bounds m                  : [1000, 7500]
-
-[OBSERVATION AFTER ACTION - DENORMALIZED]
-
-COLAV states                             : [0.22149616, 1.3672905] [%, deg]
+COLAV states                             : [0.33468002, 1.2790699] [%, deg]
 Action masks                             : [0, 0]
 
 Own ship [OS0]
-  Position/state vector                  : [17143.5, 4572.8, 0.3] [m, m, deg]
-  Cross-track error                      : -20.0 [m]
-  Rudder angle                           : 1.4 [deg]
-  Throttle                               : 0.221049 [%]
-  Forward speed                          : 5.017092 [m/s]
+  Position/state vector                  : [12746.9, 3573.5, 0.3] [m, m, deg]
+  Cross-track error                      : 151.3 [m]
+  Rudder angle                           : 19.7 [deg]
+  Throttle                               : 0.646606 [%]
+  Forward speed                          : 5.457178 [m/s]
 
 Target ships
   Target ship [TS1]
-    Position/state vector                : [14329.9, 2412.3, -0.4] [m, m, deg]
-    Forward speed                        : 5.002236 [m/s]
+    Position/state vector                : [10068.9, 4022.7, -0.4] [m, m, deg]
+    Forward speed                        : 5.006165 [m/s]
     IW-enabled                           : True
     Action mask                          : 0
-    Remaining requests                   : 0
+    Remaining requests                   : 1
   Target ship [TS2]
-    Position/state vector                : [8260.6, 5159.7, 2.7] [m, m, deg]
-    Forward speed                        : 4.997726 [m/s]
+    Position/state vector                : [12810.9, 3622.6, 2.2] [m, m, deg]
+    Forward speed                        : 4.995125 [m/s]
     IW-enabled                           : True
     Action mask                          : 0
     Remaining requests                   : 0
+
+----------------------------------------------------------------------------------------------------
+ACCUMULATED REWARD RECAPITULATION
+----------------------------------------------------------------------------------------------------
+Episodic accumulated total rewards       : -12.84122530155177
+Mean rewards per state-action transition : -1.8344607573645386

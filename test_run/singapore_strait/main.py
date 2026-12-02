@@ -1,6 +1,7 @@
 from pathlib import Path
 import sys
 import os
+import time
 
 # Ensure libcosim DLL is found
 dll_dir = Path(sys.prefix) / "Lib" / "site-packages" / "libcosimpy" / "libcosimc"
@@ -12,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from orchestrator.sit_cosim import ShipInTransitCoSimulation
+from orchestrator.sit_cosim_fmpy_experimental import ShipInTransitCoSimulation
 from orchestrator.scenario_config import load_base_config
 
 # =========================
@@ -55,10 +57,13 @@ spawn_requests = {
 # =========================
 # Instantiate Co-simulation Wrapper
 # =========================
+# Flag for map evaluation
+skip_map_evaluation=False
+
 # Instantiate
 instance = ShipInTransitCoSimulation(config=config, ROOT=ROOT, 
                                      spawn_requests=spawn_requests,
-                                     skip_map_evaluation=True)
+                                     skip_map_evaluation=skip_map_evaluation)
 # WARNING!
 # Setting "skip_map_evaluation" to False enables grounding and outside_map_horizon checking, 
 # however this will increase the runtime by A LOT. As default, the value is set to True. 
@@ -67,7 +72,11 @@ instance = ShipInTransitCoSimulation(config=config, ROOT=ROOT,
 # =========================
 # Simulate
 # =========================
+start_time = time.time()
 instance.Simulate()
+time_count = time.time() -start_time
+print(f"Skip Map evaluation: {skip_map_evaluation}")
+print(f"A single simulation finished in {time_count:.2f} seconds")
 
 # =========================
 # Animation and Plot
@@ -122,21 +131,21 @@ key_group_list = [
     ["OS0.shaft_speed_rpm", "OS0.shaft_speed_cmd_rpm"],
     ["OS0.throttle_cmd"],
     
-    # # For non-single ship simulation only
-    # ["OS0.new_throttle_cmd"],
-    # ["OS0.new_rudder_angle_deg"],
-    # ["OS0.colav_rud_ang_increment"],
-    # ["OS0.beta_own_to_tar_1"],
-    # ["OS0.tcpa_own_to_tar_1"],
-    # ["OS0.dcpa_own_to_tar_1"],
-    # ["OS0.dist_own_to_tar_1"],
-    # ["OS0.rr_own_to_tar_1"],
+    # For non-single ship simulation only
+    ["OS0.new_throttle_cmd"],
+    ["OS0.new_rudder_angle_deg"],
+    ["OS0.colav_rud_ang_increment"],
+    ["OS0.beta_own_to_tar_1"],
+    ["OS0.tcpa_own_to_tar_1"],
+    ["OS0.dcpa_own_to_tar_1"],
+    ["OS0.dist_own_to_tar_1"],
+    ["OS0.rr_own_to_tar_1"],
     
-    # # For environment load-enabled simulation only
-    # ["OS0.current_speed"],
-    # ["OS0.current_direction_deg"],
-    # ["OS0.wind_speed"],
-    # ["OS0.wind_direction_deg"],
+    # For environment load-enabled simulation only
+    ["OS0.current_speed"],
+    ["OS0.current_direction_deg"],
+    ["OS0.wind_speed"],
+    ["OS0.wind_direction_deg"],
     
     ## Target Ship(s)
     # Base results

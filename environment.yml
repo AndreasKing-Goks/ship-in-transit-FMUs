@@ -21,13 +21,15 @@ dependencies:
   - pyogrio
   - networkx
   - osmium-tool
-
   - pytorch=2.5.*
   - cpuonly
+  - requests
+  - tensorboard
+  - fmpy
+  - conan>=2
 
   - pip:
       - libcosimpy==0.0.5
       - pythonfmu==0.7.0
-      - requests
+      - trafficgen==0.9.0
       - ax-platform
-      - trafficgen

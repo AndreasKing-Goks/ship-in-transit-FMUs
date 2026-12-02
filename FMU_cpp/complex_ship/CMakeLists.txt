@@ -1,0 +1,3 @@
+add_subdirectory(CollisionAvoidanceCOLREGS)
+add_subdirectory(HeadingOffsetAutopilot)
+add_subdirectory(ScaledShaftSpeedController)
