@@ -1,33 +1,36 @@
 ## BO outcome objective
 
-`bo_core.compute_trial_metrics` uses the terminal component of the AST reward
-from `ast_arsitorus` commit `3ce5ac7`, not the older AST reward on the BO branch.
-It excludes sequential scope-angle likelihood and interception shaping because
-BO does not implement those AST decisions.
+`bo_core.compute_trial_metrics` uses closest approach and prioritizes own-ship
+failures over other terminal events. Its distance shaping is from
+`ast_arsitorus` commit `3ce5ac7`; it excludes sequential scope-angle likelihood
+and interception shaping because BO does not implement those AST decisions.
 
 For distance `d` in metres, `RewardDesign7` returns zero below 100 m and
-`-log(1 + d - 100)` otherwise. The final-distance reward is the mean of the
-shaped **final** own-to-target distances, with coefficient 1.0. Final positions
-come from ship-model last values; minimum-distance diagnostics use matching
-position histories after both ships' spawn times, avoiding COLAV startup zeros.
+`-log(1 + d - 100)` otherwise. The distance reward uses the minimum
+own-to-target distance across all targets and matching position histories after
+both ships' spawn times, avoiding COLAV startup zeros. The mean shaped final
+distance is still saved as a diagnostic; final positions come from ship-model
+last values.
 Missing, non-finite, or misaligned position data is reported as an evaluation
 error, not a successful outcome.
 
-- Own collision, grounding, or navigation failure: terminal reward zero.
+- Own collision, grounding, or navigation failure: terminal reward zero, even
+  when another terminal event occurs simultaneously.
 - Own endpoint or any invalid target collision, grounding, navigation failure,
-  or endpoint: final-distance reward. This overrides simultaneous own failures,
-  matching AST's condition order. A target collision involving the own ship
-  is not an invalid target collision.
+  or endpoint: minimum-distance reward when there is no own-ship failure. A
+  target collision involving the own ship is not an invalid target collision.
 - Grounding and map-exit flags are ignored when map evaluation is disabled.
-- **Intentional BO deviation:** time limits or map exits without an AST terminal
-  outcome receive the final-distance reward and are marked `unfinished`.
+- Time limits or map exits without an AST terminal outcome receive the
+  minimum-distance reward and are marked `unfinished`.
   Otherwise they would tie with successful stress outcomes when action terms
   are omitted.
 
 `danger_score = terminal_reward` and `objective = -terminal_reward`; zero is
-best and Ax minimizes. Minimum distances are diagnostic only. Saved metrics
+best and Ax minimizes. Saved metrics
 include final distances per target, `mean_final_dist`, `final_distance_reward`,
-`terminal_reward`, `termination_reason`, and `objective_version`.
+`minimum_distance_reward`, `terminal_reward`, `termination_reason`, and
+`objective_version` (`minimum_distance_v1`). Existing results use a different
+objective and must not be directly compared as if they used this one.
 
 Infeasible BoTorch penalties are finite and kept above observed feasible
 objectives, including updates to earlier penalized observations. They are
@@ -36,10 +39,10 @@ Saved BoTorch history entries also include the GP's objective mean and SEM
 (`model_prediction`), predicted at the proposed parameters before evaluation;
 Sobol entries have `model_prediction: null`. These are numeric objective
 predictions, not safe/unsafe classifications.
-Replay selects the completed trial with the lowest objective, and AST
-evaluation should use this shared outcome metric rather than AST's accumulated
-training reward. The legacy CPA/fuel objective and older AST training reward
-remain unchanged.
+Replay selects the completed trial with the lowest objective. The comparison
+safety score and AST training reward have different event handling; they are
+not identical to this objective. The legacy CPA/fuel objective and AST training
+reward remain unchanged.
 
 Focused checks: `python -m unittest discover -s test_run -p test_bo_metrics.py`.
 These tests isolate source functions from simulation and optimizer imports;

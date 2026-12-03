@@ -14,7 +14,7 @@ from ax.adapter.registry import Generators
 from orchestrator.sit_cosim import ShipInTransitCoSimulation
 from EBASTv2_core.reward_designs import RewardDesign7
 
-# Matches ast_arsitorus (3ce5ac7); the BO branch's older AST reward is unchanged.
+# Distance shaping from ast_arsitorus (3ce5ac7); BO uses the closest approach.
 _final_distance_reward_func = RewardDesign7(collision_zone_radius=100.0)
 
 
@@ -46,12 +46,11 @@ def _capped_margin(value, threshold):
 
 
 def compute_trial_metrics(instance, num_target_ships):
-    """Score outcomes using the terminal component of AST at 3ce5ac7.
+    """Score outcomes using the closest active own-to-target distance.
 
-    Sequential AST action penalties are deliberately excluded. Time limits and
-    map exits without an AST terminal outcome receive the final-distance penalty
-    instead of tying with an own-ship failure. Minimum distances are diagnostics
-    only. Ax minimizes the negated reward (zero is best).
+    Own-ship failures take precedence over other terminal events. Time limits
+    and map exits receive the distance reward. Ax minimizes the negated reward
+    (zero is best).
     """
     # Ship ids in spawn order: own ship is first, the rest are target ships
     ship_ids = [cfg["id"] for cfg in instance.ship_configs]
@@ -143,25 +142,28 @@ def compute_trial_metrics(instance, num_target_ships):
     ]))
     if not np.isfinite(final_distance_reward):
         raise ValueError("Final-distance reward must be finite")
+    min_dist = min(all_min_dist)
+    minimum_distance_reward = float(_final_distance_reward_func(min_dist))
+    if not np.isfinite(minimum_distance_reward):
+        raise ValueError("Minimum-distance reward must be finite")
 
     positive_termination = own_ship_collision or own_ship_grounding or own_ship_navigation_failure
     negative_termination = (own_ship_reaches_end_waypoint or tar_ships_collision
                             or tar_ships_grounding or tar_ships_navigation_failure
                             or tar_ships_reaches_end_waypoint)
-    # AST checks negative outcomes second, overriding simultaneous own failures.
-    if negative_termination:
-        termination_reason = "negative_termination"
-        terminal_reward = final_distance_reward
-    elif positive_termination:
+    if positive_termination:
         termination_reason = "positive_termination"
         terminal_reward = 0.0
+    elif negative_termination:
+        termination_reason = "negative_termination"
+        terminal_reward = minimum_distance_reward
     elif not instance.skip_map_evaluation and any(
             _last(stop_info[ship_id]["outside_horizon"]) for ship_id in ship_ids):
         termination_reason = "outside_horizon"
-        terminal_reward = final_distance_reward
+        terminal_reward = minimum_distance_reward
     elif instance.time >= instance.stopTime:
         termination_reason = "time_limit"
-        terminal_reward = final_distance_reward
+        terminal_reward = minimum_distance_reward
     else:
         raise ValueError("Simulation has no recognized termination or time-limit outcome")
 
@@ -177,13 +179,14 @@ def compute_trial_metrics(instance, num_target_ships):
         "tar_ships_navigation_failure": tar_ships_navigation_failure,
         "tar_ships_reaches_end_waypoint": tar_ships_reaches_end_waypoint,
         # Distances and outcome reward
-        "min_dist": min(all_min_dist),
+        "min_dist": min_dist,
         "mean_final_dist": float(np.mean(all_final_dist)),
         "final_distance_reward": final_distance_reward,
+        "minimum_distance_reward": minimum_distance_reward,
         "terminal_reward": terminal_reward,
         "termination_reason": termination_reason,
         "unfinished": not (positive_termination or negative_termination),
-        "objective_version": "ast_terminal_3ce5ac7",
+        "objective_version": "minimum_distance_v1",
         # Aggregate
         "danger_score": terminal_reward,
         "objective": float(-terminal_reward),

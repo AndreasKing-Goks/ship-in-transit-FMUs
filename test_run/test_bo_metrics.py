@@ -106,7 +106,7 @@ class MetricsTests(unittest.TestCase):
             self.assertAlmostEqual(CORE["_final_distance_reward_func"](distance),
                                    self.ast_reward["nearest_distance_reward_func"](distance))
 
-    def test_terminal_component_matches_latest_ast_for_all_events(self):
+    def test_terminal_event_handling_matches_ast_at_constant_distance(self):
         for ship, event in (("OS0", "collision"), ("OS0", "grounding"),
                             ("OS0", "navigation_failure"), ("OS0", "reaches_end_waypoint"),
                             ("TS1", "collision"), ("TS1", "grounding"),
@@ -128,12 +128,15 @@ class MetricsTests(unittest.TestCase):
                 self.assertAlmostEqual(result["terminal_reward"], parts["termination_reward"][-1])
                 self.assertEqual(result["objective"], -result["terminal_reward"])
 
-    def test_final_distance_mean_not_worst_or_minimum_distance(self):
-        trial = Trial(((100.0, 1000.0), (200.0, 5000.0)), ("OS0", "reaches_end_waypoint"))
+    def test_objective_uses_closest_approach_to_any_target(self):
+        trial = Trial(((300.0, 1000.0), (150.0, 5000.0)), ("OS0", "reaches_end_waypoint"))
         result = self.evaluate(trial)
-        expected = (-np.log(901.0) - np.log(4901.0)) / 2
-        self.assertAlmostEqual(result["terminal_reward"], expected)
-        self.assertEqual(result["min_dist"], 100.0)
+        self.assertAlmostEqual(result["objective"], np.log(51.0))
+        self.assertAlmostEqual(result["minimum_distance_reward"], -np.log(51.0))
+        self.assertAlmostEqual(result["final_distance_reward"],
+                               (-np.log(901.0) - np.log(4901.0)) / 2)
+        self.assertEqual(result["objective_version"], "minimum_distance_v1")
+        self.assertEqual(result["min_dist"], 150.0)
         self.assertEqual(result["final_dist_tar_2"], 5000.0)
 
     def test_positive_failure_has_no_distance_bonus(self):
@@ -141,12 +144,19 @@ class MetricsTests(unittest.TestCase):
         self.assertEqual(result["danger_score"], 0.0)
         self.assertEqual(result["objective"], 0.0)
 
-    def test_negative_outcome_overrides_simultaneous_own_failure(self):
-        trial = Trial(event=("OS0", "collision"))
-        set_event(trial.stop_info, "TS1", "reaches_end_waypoint")
-        result = self.evaluate(trial)
-        self.assertAlmostEqual(result["terminal_reward"], -np.log(901.0))
-        self.assertEqual(result["termination_reason"], "negative_termination")
+    def test_own_failure_overrides_simultaneous_terminal_outcome(self):
+        for failure in ("collision", "grounding", "navigation_failure"):
+            for ship, event in (("OS0", "reaches_end_waypoint"),
+                                ("TS1", "collision"),
+                                ("TS1", "grounding"),
+                                ("TS1", "navigation_failure"),
+                                ("TS1", "reaches_end_waypoint")):
+                with self.subTest(failure=failure, ship=ship, event=event):
+                    trial = Trial(((150.0, 1000.0),), ("OS0", failure))
+                    set_event(trial.stop_info, ship, event)
+                    result = self.evaluate(trial)
+                    self.assertEqual(result["objective"], 0.0)
+                    self.assertEqual(result["termination_reason"], "positive_termination")
 
     def test_collision_with_own_ship_is_not_invalid_target_collision(self):
         trial = Trial(event=("OS0", "collision"))
@@ -157,8 +167,8 @@ class MetricsTests(unittest.TestCase):
 
     def test_timeout_and_map_exit_are_penalized(self):
         for event, reason in ((None, "time_limit"), (("TS1", "outside_horizon"), "outside_horizon")):
-            result = self.evaluate(Trial(event=event))
-            self.assertAlmostEqual(result["terminal_reward"], -np.log(901.0))
+            result = self.evaluate(Trial(((150.0, 1000.0),), event=event))
+            self.assertAlmostEqual(result["terminal_reward"], -np.log(51.0))
             self.assertTrue(result["unfinished"])
             self.assertEqual(result["termination_reason"], reason)
 
@@ -171,13 +181,17 @@ class MetricsTests(unittest.TestCase):
         self.assertFalse(result["tar_ships_grounding"])
         self.assertEqual(result["termination_reason"], "time_limit")
 
-    def test_initial_and_pre_spawn_samples_excluded_from_diagnostics(self):
+    def test_initial_and_pre_spawn_samples_excluded_from_objective(self):
         trial = Trial(((0.0, 1000.0),))
         trial.times = np.array([0.0, 15.0])
-        self.assertEqual(self.evaluate(trial)["min_dist"], 1000.0)
+        result = self.evaluate(trial)
+        self.assertEqual(result["min_dist"], 1000.0)
+        self.assertAlmostEqual(result["objective"], np.log(901.0))
         trial.times = np.array([5.0, 15.0])
         trial.ship_configs[1]["spawn"]["start_time"] = 10.0
-        self.assertEqual(self.evaluate(trial)["min_dist"], 1000.0)
+        result = self.evaluate(trial)
+        self.assertEqual(result["min_dist"], 1000.0)
+        self.assertAlmostEqual(result["objective"], np.log(901.0))
 
     def test_bad_inputs_raise_instead_of_producing_safe_scores(self):
         invalid = Trial(((np.nan, 1000.0),))
