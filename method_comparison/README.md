@@ -52,6 +52,67 @@ method_comparison/
     orchestrators/             advanced (used by run_case, runs both simulation configs), simple (for reference)
 ```
 
+### GP partitioning
+
+`config/hardcoded_parameters.yaml` defines `partition_min_distance` (450 m)
+and `partition_sobol_budget` (16,384 candidate points per campaign seed), plus
+`partition_uncertainty_percentile` (80). The distance is a study-specific
+safe/critical cutoff, not a safety guarantee; it does not change COLAV's 926 m
+danger radius or 100 m collision radius.
+
+Run from the repository root in the `sit-cosim` environment:
+
+```powershell
+python method_comparison\simulation_groups\g1_sobol_bo_and_none\run_sobol_bo.py
+python method_comparison\simulation_groups\g1_sobol_bo_and_none\partition_gp.py
+```
+
+By default, the runner uses **8 simulations (4 Sobol + 4 BO), seed 0** for fast
+iteration. Quick-run outputs are isolated in
+`results/g1_sobol_bo_and_none_quick`, without modifying the configured full
+budget and seeds. Add `--full` to **both** commands for a full campaign
+(`budget` and `seeds` from the config, with up to 50 initial Sobol trials).
+The runner refuses to overwrite an existing campaign.
+
+The runner saves `ax_results_seed_<seed>.json` and `ax_state_seed_<seed>.json`
+alongside the run records. The Ax snapshot preserves the experiment, bounds,
+observations and generation strategy, not a portable frozen GP checkpoint.
+The partitioner reloads this state and refits once to all observations,
+including the last trial. Use the same Ax environment for saving and loading.
+
+The partitioner generates Sobol points within the saved parameter bounds and
+queries the GP in batches. **It does not run trafficgen or simulations.**
+The prediction budget is separate from the simulation budget. It saves
+`gp_partition_seed_<seed>.json` with parameters, objective means, latent
+variances, standard deviations, category counts, and threshold metadata.
+Use `--seeds 0 1` to choose seeds or `--results-dir <directory>` to override
+the input/output directory. Rerunning the partitioner replaces its partition
+output, not the campaign data.
+
+BO reads the collision radius from the own ship's `COLAV` configuration and
+records it as `collision_radius_m` in each evaluated trial's metrics.
+For the `minimum_distance_v1` objective, predicted safe means
+`objective_mean > log(1 + partition_min_distance - collision_radius_m)`
+(approximately 5.86 for 450 m and a 100 m radius); equality is classified as
+critical. The partitioner uses the campaign's recorded radius, not the current
+simulation config. Missing or inconsistent recorded radii are rejected rather
+than guessed; campaigns without this metadata need to be rerun.
+Low uncertainty means standard deviation at or below
+the configured percentile across the Sobol candidates. Category names are
+`predicted_safe_low_uncertainty`, `predicted_safe_high_uncertainty`,
+`predicted_critical_low_uncertainty`, and `predicted_critical_high_uncertainty`.
+Low uncertainty is relative, not a calibrated confidence or safety guarantee.
+Eight simulations are only a smoke test, not a validated safety model.
+
+Old final-distance campaigns are rejected. Infeasibility penalties remain in
+the BO GP; they are not safety observations and can make infeasible regions
+look safe. The partitioner warns and records their count. All candidates still
+need trafficgen validation before use. Groups 2 and 4 are not yet wired to
+consume the partition.
+
+Focused checks (including real Ax save/reload and 16,384 predictions, no FMUs):
+`python -m unittest discover -s test_run -p "test_*gp.py"`.
+
 ## 3. Protocol
 
 Basic rules to follow when running the analyses for the paper.

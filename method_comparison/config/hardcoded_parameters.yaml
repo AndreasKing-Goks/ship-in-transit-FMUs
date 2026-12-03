@@ -23,6 +23,13 @@ spawn_start_time: 0.0                  # [s]
 route_speed_setpoints_first: 0.0       # [m/s] route speeds are [0.0, trafficgen speed]
 
 # ---------------------------------------------------------------------------
+# GP partitioning (prediction only, after the BO campaign)
+# ---------------------------------------------------------------------------
+partition_min_distance: 450.0          # [m] closest-distance cutoff for predicted safe vs critical
+partition_sobol_budget: 16384          # [GP query points] per campaign seed, not simulations
+partition_uncertainty_percentile: 80.0 # percentile of GP standard deviations for the high/low cutoff
+
+# ---------------------------------------------------------------------------
 # AST route disturbances
 # Source: EBASTv2_core/env.py
 # Scope angle limit, start time, acceptance radius and the max number of

@@ -5,8 +5,9 @@ failures over other terminal events. Its distance shaping is from
 `ast_arsitorus` commit `3ce5ac7`; it excludes sequential scope-angle likelihood
 and interception shaping because BO does not implement those AST decisions.
 
-For distance `d` in metres, `RewardDesign7` returns zero below 100 m and
-`-log(1 + d - 100)` otherwise. The distance reward uses the minimum
+For distance `d` in metres and the own ship's configured
+`COLAV.collision_zone_radius = R` (currently 100 m), `RewardDesign7` returns
+zero below `R` and `-log(1 + d - R)` otherwise. The distance reward uses the minimum
 own-to-target distance across all targets and matching position histories after
 both ships' spawn times, avoiding COLAV startup zeros. The mean shaped final
 distance is still saved as a diagnostic; final positions come from ship-model
@@ -29,8 +30,10 @@ error, not a successful outcome.
 best and Ax minimizes. Saved metrics
 include final distances per target, `mean_final_dist`, `final_distance_reward`,
 `minimum_distance_reward`, `terminal_reward`, `termination_reason`, and
-`objective_version` (`minimum_distance_v1`). Existing results use a different
-objective and must not be directly compared as if they used this one.
+`objective_version` (`minimum_distance_v1`), and `collision_radius_m`. The
+recorded radius preserves the objective's scale for later partitioning.
+Older final-distance results use a different objective and must not be
+directly compared as if they used this one.
 
 Infeasible BoTorch penalties are finite and kept above observed feasible
 objectives, including updates to earlier penalized observations. They are

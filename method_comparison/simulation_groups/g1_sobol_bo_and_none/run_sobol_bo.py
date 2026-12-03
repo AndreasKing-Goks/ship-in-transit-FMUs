@@ -1,10 +1,12 @@
 """
 Group 1: starting encounters from Sobol, then BO, no route disturbances.
 
-Runs BUDGET cases per seed and saves every run to
-results/g1_sobol_bo_and_none/seed_<seed>.jsonl.
+Defaults to 8 cases (4 Sobol + 4 BO) for seed 0, saved under
+results/g1_sobol_bo_and_none_quick. Use --full for the configured campaign.
+Saves run records, trial history, and reloadable Ax state per seed.
 """
 
+import argparse
 import logging
 import os
 import sys
@@ -33,11 +35,15 @@ from method_comparison.utils.results import load_runs, save_run
 from method_comparison.utils.run_case import run_case
 from method_comparison.utils.score import score_run
 
-GROUP = "g1_sobol_bo_and_none"
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--full", action="store_true", help="Use configured budget and all seeds.")
+args = parser.parse_args()
+
+GROUP = "g1_sobol_bo_and_none" if args.full else "g1_sobol_bo_and_none_quick"
 BO_RESULTS_DIR = ROOT / "method_comparison" / "results" / GROUP
-SEEDS = HARDCODED_PARAMETERS["seeds"]
-BUDGET = 50 #HARDCODED_PARAMETERS["budget"]
-NUM_SOBOL_TRIALS = 25 #min(50, BUDGET)
+SEEDS = HARDCODED_PARAMETERS["seeds"] if args.full else [0]
+BUDGET = HARDCODED_PARAMETERS["budget"] if args.full else 8
+NUM_SOBOL_TRIALS = min(50, BUDGET) if args.full else 4
 ENCOUNTERS = [
     {"id": ship_id, "encounter_type": ENCOUNTER_TYPES[ship_id]}
     for ship_id in TARGET_SHIP_IDS
@@ -82,6 +88,9 @@ def _evaluate_trial(parameters, seed, progress):
 
 
 for seed in SEEDS:
+    state_path = BO_RESULTS_DIR / f"ax_state_seed_{seed}.json"
+    if state_path.exists():
+        sys.exit(f"Ax state already exists for seed {seed}: {state_path}")
     if load_runs(GROUP, seed):
         sys.exit(f"{GROUP} already has runs for seed {seed}. Remove the file to run it again.")
 
@@ -112,3 +121,7 @@ for seed in SEEDS:
             f"{GROUP} seed {seed}: expected {BUDGET} saved runs, "
             f"but the optimizer completed {progress['runs']}"
         )
+
+    ax_client.fit_model()
+    ax_client.save_to_json_file(filepath=str(state_path))
+    print(f"Saved final Ax state: {state_path}")

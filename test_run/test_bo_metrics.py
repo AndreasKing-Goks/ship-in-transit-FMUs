@@ -34,7 +34,7 @@ exec(compile((ROOT / "EBASTv2_core" / "reward_designs.py").read_text(encoding="u
              "reward_designs.py", "exec"), DESIGNS)
 CORE = load_functions(ROOT / "orchestrator" / "bo_core.py", {
     "np": np, "json": json,
-    "_final_distance_reward_func": DESIGNS["RewardDesign7"](100.0),
+    "RewardDesign7": DESIGNS["RewardDesign7"],
 })
 
 
@@ -60,6 +60,7 @@ class Trial:
             set_event(self.stop_info, *event)
         self.ship_configs = [{"id": ship, "spawn": {"start_time": 0.0}}
                              for ship in self.stop_info]
+        self.ship_configs[0]["fmu_params"] = {"COLAV": {"collision_zone_radius": 100.0}}
         self.skip_map_evaluation = skip_map
         self.time = self.stopTime = 15_000_000_000
         self.times = np.array([5.0, 15.0])
@@ -103,8 +104,24 @@ class MetricsTests(unittest.TestCase):
 
     def test_curve_matches_latest_ast(self):
         for distance in (0.0, 99.0, 100.0, 101.0, 1000.0, 5000.0):
-            self.assertAlmostEqual(CORE["_final_distance_reward_func"](distance),
+            result = self.evaluate(Trial(((distance, distance),)))
+            self.assertAlmostEqual(result["minimum_distance_reward"],
                                    self.ast_reward["nearest_distance_reward_func"](distance))
+
+    def test_objective_uses_and_records_configured_collision_radius(self):
+        trial = Trial(((250.0, 1000.0),))
+        trial.ship_configs[0]["fmu_params"]["COLAV"]["collision_zone_radius"] = 200.0
+        result = self.evaluate(trial)
+        self.assertAlmostEqual(result["objective"], np.log(51.0))
+        self.assertAlmostEqual(result["final_distance_reward"], -np.log(801.0))
+        self.assertEqual(result["collision_radius_m"], 200.0)
+
+    def test_invalid_collision_radius_raises(self):
+        for radius in (0.0, -1.0, np.nan, np.inf):
+            trial = Trial()
+            trial.ship_configs[0]["fmu_params"]["COLAV"]["collision_zone_radius"] = radius
+            with self.subTest(radius=radius), self.assertRaisesRegex(ValueError, "collision radius"):
+                self.evaluate(trial)
 
     def test_terminal_event_handling_matches_ast_at_constant_distance(self):
         for ship, event in (("OS0", "collision"), ("OS0", "grounding"),

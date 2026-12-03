@@ -14,10 +14,6 @@ from ax.adapter.registry import Generators
 from orchestrator.sit_cosim import ShipInTransitCoSimulation
 from EBASTv2_core.reward_designs import RewardDesign7
 
-# Distance shaping from ast_arsitorus (3ce5ac7); BO uses the closest approach.
-_final_distance_reward_func = RewardDesign7(collision_zone_radius=100.0)
-
-
 # ═════════════════════════════════════════════════════════════
 # Simulation helpers
 # ═════════════════════════════════════════════════════════════
@@ -58,6 +54,13 @@ def compute_trial_metrics(instance, num_target_ships):
     ts_ids = ship_ids[1:]
     if num_target_ships < 1 or num_target_ships != len(ts_ids):
         raise ValueError("num_target_ships must match the nonempty target-ship list")
+
+    collision_radius = float(
+        instance.ship_configs[0]["fmu_params"]["COLAV"]["collision_zone_radius"]
+    )
+    if not np.isfinite(collision_radius) or collision_radius <= 0:
+        raise ValueError("Own-ship collision radius must be finite and positive")
+    distance_reward_func = RewardDesign7(collision_zone_radius=collision_radius)
 
     stop_info = instance.stop_info
 
@@ -138,12 +141,12 @@ def compute_trial_metrics(instance, num_target_ships):
         all_final_dist.append(float(np.hypot(final_delta[0], final_delta[1])))
 
     final_distance_reward = float(np.mean([
-        _final_distance_reward_func(distance) for distance in all_final_dist
+        distance_reward_func(distance) for distance in all_final_dist
     ]))
     if not np.isfinite(final_distance_reward):
         raise ValueError("Final-distance reward must be finite")
     min_dist = min(all_min_dist)
-    minimum_distance_reward = float(_final_distance_reward_func(min_dist))
+    minimum_distance_reward = float(distance_reward_func(min_dist))
     if not np.isfinite(minimum_distance_reward):
         raise ValueError("Minimum-distance reward must be finite")
 
@@ -187,6 +190,7 @@ def compute_trial_metrics(instance, num_target_ships):
         "termination_reason": termination_reason,
         "unfinished": not (positive_termination or negative_termination),
         "objective_version": "minimum_distance_v1",
+        "collision_radius_m": collision_radius,
         # Aggregate
         "danger_score": terminal_reward,
         "objective": float(-terminal_reward),
