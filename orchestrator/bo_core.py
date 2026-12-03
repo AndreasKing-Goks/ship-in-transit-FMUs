@@ -536,6 +536,17 @@ def run_ax_optimization(
         node_name = getattr(generator_run, "_generation_node_name", "") or ""
         phase = "Sobol" if "Sobol" in node_name else "BoTorch"
 
+        model_prediction = None
+        if phase == "BoTorch":
+            prediction = ax_client.get_model_predictions_for_parameterizations(
+                parameterizations=[parameters],
+                metric_names=["objective"],
+            )[0]["objective"]
+            model_prediction = {
+                "objective_mean": float(prediction[0]),
+                "objective_sem": float(prediction[1]),
+            }
+
         try:
             raw_data, metrics = evaluate_fn(parameters)
             if not np.isfinite(metrics["objective"]):
@@ -589,6 +600,7 @@ def run_ax_optimization(
                 "trial_index": trial_index,
                 "parameters": parameters,
                 "metrics": metrics,
+                "model_prediction": model_prediction,
             }
         )
 
@@ -749,6 +761,9 @@ def save_results(ax_client, best_parameters, history, results_path, trim=True):
     ----------
     trim : bool
         If True, remove unused intermediate WP entries from saved parameters.
+
+    BoTorch history entries include the GP objective mean and SEM predicted
+    before the trial was evaluated. Sobol entries have no model prediction.
     """
     _maybe_trim = _trim_parameters if trim else (lambda p: p)
 

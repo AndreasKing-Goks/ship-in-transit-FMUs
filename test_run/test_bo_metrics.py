@@ -5,9 +5,11 @@ import ast
 from collections import defaultdict
 from contextlib import redirect_stdout
 import io
+import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -31,7 +33,8 @@ DESIGNS = {}
 exec(compile((ROOT / "EBASTv2_core" / "reward_designs.py").read_text(encoding="utf-8"),
              "reward_designs.py", "exec"), DESIGNS)
 CORE = load_functions(ROOT / "orchestrator" / "bo_core.py", {
-    "np": np, "_final_distance_reward_func": DESIGNS["RewardDesign7"](100.0),
+    "np": np, "json": json,
+    "_final_distance_reward_func": DESIGNS["RewardDesign7"](100.0),
 })
 
 
@@ -281,6 +284,7 @@ class FakeAxClient:
     def __init__(self, **kwargs):
         self.data = {}
         self.updates = []
+        self.prediction_calls = []
         self.experiment = SimpleNamespace(trials={})
 
     def create_experiment(self, **kwargs):
@@ -294,6 +298,10 @@ class FakeAxClient:
 
     def complete_trial(self, trial_index, raw_data):
         self.data[trial_index] = raw_data["objective"][0]
+
+    def get_model_predictions_for_parameterizations(self, parameterizations, metric_names):
+        self.prediction_calls.append((parameterizations, metric_names, dict(self.data)))
+        return [{"objective": (float(len(self.data)), 0.25)}]
 
     def get_trial(self, trial_index):
         def update_trial_data(raw_data):
@@ -332,6 +340,36 @@ class OptimizationTests(unittest.TestCase):
         self.assertEqual(client.feasible_indices, [1, 3])
         self.assertEqual(history[0]["metrics"]["objective"], 55.0)
         self.assertEqual(history[2]["metrics"]["objective"], 55.0)
+        self.assertEqual(
+            history[0]["model_prediction"],
+            {"objective_mean": 0.0, "objective_sem": 0.25},
+        )
+        self.assertEqual(history[1]["model_prediction"]["objective_mean"], 1.0)
+        self.assertEqual(client.prediction_calls[0][2], {})
+
+    def test_save_results_persists_model_prediction(self):
+        client = SimpleNamespace(
+            get_trial=lambda trial_index: SimpleNamespace(
+                generation_method_str="BoTorch",
+                status="TrialStatus.COMPLETED",
+            )
+        )
+        prediction = {"objective_mean": 4.5, "objective_sem": 0.75}
+        history = [{
+            "trial_index": 0,
+            "parameters": {"x": 1.0},
+            "metrics": {"objective": 4.0},
+            "model_prediction": prediction,
+        }]
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            results_path = Path(temp_dir) / "results.json"
+            CORE["save_results"](
+                client, {"x": 1.0}, history, results_path, trim=False,
+            )
+            saved = json.loads(results_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(saved["history"][0]["model_prediction"], prediction)
 
     def test_replay_best_uses_feasible_minimum_objective(self):
         df = pd.DataFrame({"trial": [20, 21, 22], "status": ["FAILED", "COMPLETED", "COMPLETED"],

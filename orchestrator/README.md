@@ -32,9 +32,12 @@ include final distances per target, `mean_final_dist`, `final_distance_reward`,
 Infeasible BoTorch penalties are finite and kept above observed feasible
 objectives, including updates to earlier penalized observations. They are
 excluded from best-trial selection and reported as failed in saved results.
-Replay selects the completed trial with the lowest objective. Existing result
-files are not recalculated: regenerate them before comparing methods, and use
-this shared outcome metric for AST evaluation rather than AST's accumulated
+Saved BoTorch history entries also include the GP's objective mean and SEM
+(`model_prediction`), predicted at the proposed parameters before evaluation;
+Sobol entries have `model_prediction: null`. These are numeric objective
+predictions, not safe/unsafe classifications.
+Replay selects the completed trial with the lowest objective, and AST
+evaluation should use this shared outcome metric rather than AST's accumulated
 training reward. The legacy CPA/fuel objective and older AST training reward
 remain unchanged.
 
