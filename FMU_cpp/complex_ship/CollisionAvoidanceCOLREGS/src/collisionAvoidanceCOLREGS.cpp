@@ -74,6 +74,10 @@ MODEL_IDENTIFIER::MODEL_IDENTIFIER(std::shared_ptr<LoggerBase> _logger, std::str
     RegisterInput(own_yaw_angle,   "own_yaw_angle",   0.0);
     RegisterInput(own_speed_north, "own_speed_north", 0.0);
     RegisterInput(own_speed_east,  "own_speed_east",  0.0);
+    RegisterInput(prev_wp_north,   "prev_wp_north",   0.0);
+    RegisterInput(prev_wp_east,    "prev_wp_east",    0.0);
+    RegisterInput(next_wp_north,   "next_wp_north",   0.0);
+    RegisterInput(next_wp_east,    "next_wp_east",    0.0);
 
     // For each ship, set the initial position to be far away, facing north, and static
     for (int i = 1; i < 4; i++)
@@ -113,6 +117,11 @@ MODEL_IDENTIFIER::MODEL_IDENTIFIER(std::shared_ptr<LoggerBase> _logger, std::str
     RegisterInternal(prioritize_one_target, "prioritize_one_target", false);
     RegisterInternal(held_target_idx,       "held_target_idx",       0);
     RegisterInternal(timer,                 "timer",                 0.0);
+    for (int i = 1; i < 4; i++)
+    {
+        RegisterInternal(held_encounter_tar[i - 1], "held_encounter_tar_" + std::to_string(i), ENCOUNTER_NONE);
+        RegisterInternal(held_role_tar[i - 1],      "held_role_tar_" + std::to_string(i),      ROLE_NONE);
+    }
 }
 
 // Same as Python: (a + pi) % (2*pi) - pi.
@@ -143,10 +152,41 @@ static double dot2(const double a[2], const double b[2])
 // Same as np.rad2deg
 static double rad2deg(double rad) { return rad * (180.0 / std::numbers::pi); }
 
+void MODEL_IDENTIFIER::cpa_on_route(const double r[2], const double v_tar[2], double& tcpa, double& dcpa)
+{
+    // TCPA and DCPA to a target if the own ship sailed along its route from here, at its
+    // current speed. These do not change when the own ship turns to avoid the target.
+    double v_own[2] = {own_speed_north, own_speed_east};
+    double speed    = std::sqrt(dot2(v_own, v_own));
+    double leg[2]   = {next_wp_north - prev_wp_north, next_wp_east - prev_wp_east};
+    double course;
+    if (std::hypot(leg[0], leg[1]) < 1e-6)
+    {
+        course = own_yaw_angle;  // No route leg yet
+    }
+    else
+    {
+        course = std::atan2(leg[1], leg[0]);
+    }
+    double v[2] = {v_tar[0] - speed * std::cos(course), v_tar[1] - speed * std::sin(course)};
+
+    double v_norm_sq = dot2(v, v);
+    if (v_norm_sq < 1e-6)
+    {
+        tcpa = std::numeric_limits<double>::quiet_NaN();
+        dcpa = std::sqrt(dot2(r, r));
+        return;
+    }
+    tcpa = -dot2(r, v) / v_norm_sq;
+    double r_cpa[2] = {r[0] + v[0] * tcpa, r[1] + v[1] * tcpa};
+    dcpa = std::sqrt(dot2(r_cpa, r_cpa));
+}
+
 void MODEL_IDENTIFIER::COLREG_situation_assessment(double beta_own_to_tar, double beta_tar_to_own, double range_rate,
                                                    double risk_score, const std::string& turning_direction,
                                                    int& encounter, int& role, double& heading_offset_deg,
-                                                   double& speed_reduction_factor)
+                                                   double& speed_reduction_factor,
+                                                   int held_encounter, int held_role)
 {
     // Conditions
     double beta_own_to_tar_deg = rad2deg(beta_own_to_tar);
@@ -161,6 +201,17 @@ void MODEL_IDENTIFIER::COLREG_situation_assessment(double beta_own_to_tar, doubl
     bool is_head_on       = std::abs(beta_own_to_tar_deg) < 5.0 && std::abs(beta_tar_to_own_deg) < 5.0;  // Frontal encounter
     bool tar_on_starboard = beta_own_to_tar_deg >= 5.0 && beta_own_to_tar_deg <= 112.5;    // Target on starboard. 0 deg points North, CW
     bool tar_on_port      = beta_own_to_tar_deg <= -5.0 && beta_own_to_tar_deg >= -112.5;  // Target on port. 0 deg points North, CW
+
+    // A held target keeps the encounter and role it had when the avoidance started, so the
+    // own ship's turn cannot change them
+    if (held_role != ROLE_NONE)
+    {
+        own_is_overtaking_tar = held_encounter == ENCOUNTER_OVERTAKING && held_role == ROLE_GIVE_WAY;
+        tar_is_overtaking_own = held_encounter == ENCOUNTER_OVERTAKING && held_role == ROLE_STAND_ON;
+        is_head_on            = held_encounter == ENCOUNTER_HEAD_ON;
+        tar_on_starboard      = held_encounter == ENCOUNTER_CROSSING && held_role == ROLE_GIVE_WAY;
+        tar_on_port           = held_encounter == ENCOUNTER_CROSSING && held_role == ROLE_STAND_ON;
+    }
 
     encounter              = ENCOUNTER_NONE;
     role                   = ROLE_NONE;
@@ -404,14 +455,45 @@ void MODEL_IDENTIFIER::do_step(double current_time, double step_size)
             double dcpa = dcpa_list[i];
             double rr   = range_rate_list[i];
 
+            // A held target: whether it is past, and whether it is safe to return to the route,
+            // is judged as if the own ship sailed along its route, so the avoidance turn itself
+            // does not change it. The response follows the risk on the current heading.
+            bool held = held_role_tar[i] != ROLE_NONE;
+            if (held)
+            {
+                double r[2]     = {tar_north[i] - p_own[0], tar_east[i] - p_own[1]};
+                double v_tar[2] = {tar_speed_north[i], tar_speed_east[i]};
+                double tcpa_route, dcpa_route;
+                cpa_on_route(r, v_tar, tcpa_route, dcpa_route);
+                // Past on the route -> release the target
+                if (!(tcpa_route > 0.0))
+                {
+                    held_encounter_tar[i] = ENCOUNTER_NONE;
+                    held_role_tar[i]      = ROLE_NONE;
+                    continue;
+                }
+                // Safe to sail along the route -> no action for this target, but keep holding it
+                if (dcpa_route > danger_zone_radius)
+                {
+                    continue;
+                }
+                // Opening on the current heading -> no risk, but keep avoiding
+                if (!(tcpa > 0.0 && rr < 0.0))
+                {
+                    candidates.push_back({0.0, i});
+                    continue;
+                }
+            }
+
             // Colav status
             // Active if there exists target with (in order):
             // dcpa < danger_zone_radius -> If it is going to violate the safety region
             // tcpa > 0                  -> If collision will happen in the future
             // tcpa < T_lookahead        -> If collision will happen soon
             // rr   < 0 (ideally)        -> Ideally is closing in
+            // (a held target only needs to be closing in)
             // (A NaN tcpa passes the two tcpa checks, as in Python)
-            if (dcpa > danger_zone_radius)
+            if (dcpa > danger_zone_radius && !held)
             {
                 continue;
             }
@@ -419,7 +501,7 @@ void MODEL_IDENTIFIER::do_step(double current_time, double step_size)
             {
                 continue;
             }
-            if (tcpa > T_lookahead)
+            if (tcpa > T_lookahead && !held)
             {
                 continue;
             }
@@ -466,7 +548,23 @@ void MODEL_IDENTIFIER::do_step(double current_time, double step_size)
             // Individual encounter classification
             COLREG_situation_assessment(beta_own_to_tar_list[i], beta_tar_to_own_list[i], range_rate_list[i],
                                         candidate.score, turning_direction,
-                                        enc_list[i], rol_list[i], hod_list[i], srf_list[i]);
+                                        enc_list[i], rol_list[i], hod_list[i], srf_list[i],
+                                        held_encounter_tar[i], held_role_tar[i]);
+
+            // A held give-way target keeps at least the soft heading offset until it is safe to
+            // return to the route, so a lower risk does not end the avoidance
+            if (held_role_tar[i] == ROLE_GIVE_WAY && hod_list[i] == 0.0)
+            {
+                double direction = (turning_direction == "PORT") ? PORT : STARBOARD;
+                hod_list[i]      = direction * soft_heading_offset_deg;
+            }
+
+            // Hold the encounter and role from the first avoidance action until the target is past
+            if (hod_list[i] != 0.0)
+            {
+                held_encounter_tar[i] = enc_list[i];
+                held_role_tar[i]      = rol_list[i];
+            }
 
             // Individual encounter and role outputs
             encounter_wrt_tar[i] = enc_list[i];

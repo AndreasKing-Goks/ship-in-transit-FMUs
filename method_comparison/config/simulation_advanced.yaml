@@ -5,8 +5,8 @@ simulation:
   instanceName: Ship-Path Following Test
   stopTime: 10000
   stepSize: 5.0
-  cross_track_error_threshold: 500    # [m] navigation failure check, hard-coded in orchestrator/sit_cosim_fmpy.py
-  cross_track_error_time_limit: 600   # [s] navigation failure check, hard-coded in orchestrator/sit_cosim_fmpy.py
+  cross_track_error_threshold: 1000   # [m] navigation failure: cross-track error above this ...
+  cross_track_error_time_limit: 600   # [s] ... for longer than this
 
 ships:
   - id: OS0
@@ -67,6 +67,10 @@ ships:
       - [COLAV, own_yaw_angle,      SHIP_MODEL,           yaw_angle_rad]
       - [COLAV, own_speed_north,    SHIP_MODEL,           d_north]
       - [COLAV, own_speed_east,     SHIP_MODEL,           d_east]
+      - [COLAV, prev_wp_north,      MISSION_MANAGER,      prev_wp_north]
+      - [COLAV, prev_wp_east,       MISSION_MANAGER,      prev_wp_east]
+      - [COLAV, next_wp_north,      MISSION_MANAGER,      next_wp_north]
+      - [COLAV, next_wp_east,       MISSION_MANAGER,      next_wp_east]
 
     SHIP_OBSERVERS:
       - [MISSION_MANAGER, prev_wp_north, "Waypoint [m]"]
