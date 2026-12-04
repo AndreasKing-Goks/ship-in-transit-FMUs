@@ -1,12 +1,10 @@
 """
 Group 1: starting encounters from Sobol, then BO, no route disturbances.
 
-Defaults to 8 cases (4 Sobol + 4 BO) for seed 0, saved under
-results/g1_sobol_bo_and_none_quick. Use --full for the configured campaign.
+Uses the configured simulation budget and seeds.
 Saves run records, trial history, and reloadable Ax state per seed.
 """
 
-import argparse
 import logging
 import os
 import sys
@@ -35,15 +33,11 @@ from method_comparison.utils.results import load_runs, save_run
 from method_comparison.utils.run_case import run_case
 from method_comparison.utils.score import score_run
 
-parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--full", action="store_true", help="Use configured budget and all seeds.")
-args = parser.parse_args()
-
-GROUP = "g1_sobol_bo_and_none" if args.full else "g1_sobol_bo_and_none_quick"
+GROUP = "g1_sobol_bo_and_none"
 BO_RESULTS_DIR = ROOT / "method_comparison" / "results" / GROUP
-SEEDS = HARDCODED_PARAMETERS["seeds"] if args.full else [0]
-BUDGET = HARDCODED_PARAMETERS["budget"] if args.full else 8
-NUM_SOBOL_TRIALS = min(50, BUDGET) if args.full else 4
+SEEDS = HARDCODED_PARAMETERS["seeds"]
+BUDGET = HARDCODED_PARAMETERS["budget"]
+NUM_SOBOL_TRIALS = min(50, BUDGET)
 ENCOUNTERS = [
     {"id": ship_id, "encounter_type": ENCOUNTER_TYPES[ship_id]}
     for ship_id in TARGET_SHIP_IDS

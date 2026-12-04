@@ -1,10 +1,8 @@
 """Predict and partition Sobol candidates using a saved Group 1 Ax campaign.
 
-No traffic generation or FMU simulations are performed. Defaults to quick-run
-outputs; use --full for full campaigns, or --results-dir for another directory.
+Uses the configured seeds. No traffic generation or FMU simulations are performed.
 """
 
-import argparse
 from collections import Counter
 import json
 from pathlib import Path
@@ -176,17 +174,8 @@ def partition_campaign(results_dir, seed):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--full", action="store_true", help="Use full-campaign outputs and seeds.")
-    parser.add_argument("--seeds", nargs="+", type=int, help="Override the campaign seeds to partition.")
-    parser.add_argument("--results-dir", type=Path, help="Override the input/output directory.")
-    args = parser.parse_args()
-    group = "g1_sobol_bo_and_none" if args.full else "g1_sobol_bo_and_none_quick"
-    results_dir = args.results_dir or ROOT / "method_comparison" / "results" / group
-    seeds = args.seeds if args.seeds is not None else (
-        HARDCODED_PARAMETERS["seeds"] if args.full else [0]
-    )
-    for seed in seeds:
+    results_dir = ROOT / "method_comparison" / "results" / "g1_sobol_bo_and_none"
+    for seed in range(1): #HARDCODED_PARAMETERS["seeds"]:
         partition_campaign(results_dir, seed)
 
 

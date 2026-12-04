@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 import numpy as np
 from ax.adapter.registry import Generators
@@ -17,6 +17,13 @@ from method_comparison.simulation_groups.g1_sobol_bo_and_none import partition_g
 
 
 class PartitionTests(unittest.TestCase):
+    def test_main_partitions_configured_seeds(self):
+        with patch.dict(partition_gp.HARDCODED_PARAMETERS, {"seeds": [2, 7]}):
+            with patch.object(partition_gp, "partition_campaign") as partition:
+                partition_gp.main()
+        results_dir = partition_gp.ROOT / "method_comparison" / "results" / "g1_sobol_bo_and_none"
+        self.assertEqual(partition.call_args_list, [call(results_dir, 2), call(results_dir, 7)])
+
     def test_four_categories_and_threshold_equality(self):
         threshold = float(np.log(351.0))
         candidates = [{"x": float(index)} for index in range(4)]
