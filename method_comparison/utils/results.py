@@ -81,6 +81,21 @@ def load_runs(group, seed):
         return [json.loads(line) for line in f if line.strip()]
 
 
+def load_safe_partition_cases(seed):
+    """Load the original simulated cases classified as observed safe."""
+    path = RESULTS_DIR / "g1_sobol_bo_and_none" / f"gp_observed_partition_seed_{seed}.json"
+    with path.open(encoding="utf-8") as file:
+        partition = json.load(file)
+    if (partition["metadata"]["seed"] != seed
+            or partition["metadata"]["source"] != "completed_group1_scenarios"):
+        raise ValueError(f"Invalid observed partition for seed {seed}: {path}")
+    safe_categories = {"observed_safe_low_uncertainty", "observed_safe_high_uncertainty"}
+    return [
+        candidate["case"] for candidate in partition["candidates"]
+        if candidate["category"] in safe_categories
+    ]
+
+
 def recreate_run(path, index):
     """
     Run a saved run again from its record: the same spawn requests, and the same answers

@@ -67,6 +67,19 @@ class CaseNotGenerated(Exception):
         self.encounters = encounters
 
 
+def encounters_from_parameters(parameters):
+    """Translate Ax parameter names into the per-ship encounter format."""
+    encounters = {}
+    for ship_id in TARGET_SHIP_IDS:
+        prefix = ship_id.lower()
+        encounters[ship_id] = {
+            "beta": float(parameters[f"{prefix}_beta"]),
+            "relativeSpeed": float(parameters[f"{prefix}_relative_speed"]),
+            "vectorTime": float(parameters[f"{prefix}_vector_time"]),
+        }
+    return encounters
+
+
 def sample_case(rng):
     """
     Draw a random starting encounter and build the case.

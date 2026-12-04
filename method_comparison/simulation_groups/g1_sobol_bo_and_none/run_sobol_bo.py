@@ -27,6 +27,7 @@ from method_comparison.utils.case_sampler import (
     ENCOUNTER_SETTINGS_PATH,
     ENCOUNTER_TYPES,
     build_case,
+    encounters_from_parameters,
 )
 from method_comparison.utils.config import HARDCODED_PARAMETERS, TARGET_SHIP_IDS
 from method_comparison.utils.profiling import profile_campaign
@@ -53,22 +54,9 @@ PARAMETER_SPACE = build_parameter_space_trafficgen(
 logging.getLogger("trafficgen").setLevel(logging.WARNING)
 
 
-def _encounters_from_parameters(parameters):
-    """Translate Ax parameter names into the case_sampler encounter shape."""
-    encounters = {}
-    for ship_id in TARGET_SHIP_IDS:
-        prefix = ship_id.lower()
-        encounters[ship_id] = {
-            "beta": float(parameters[f"{prefix}_beta"]),
-            "relativeSpeed": float(parameters[f"{prefix}_relative_speed"]),
-            "vectorTime": float(parameters[f"{prefix}_vector_time"]),
-        }
-    return encounters
-
-
 def _evaluate_trial(parameters, seed, progress):
     """Run one feasible BO trial and save its method-comparison record."""
-    case = build_case(_encounters_from_parameters(parameters))
+    case = build_case(encounters_from_parameters(parameters))
     sim, disturbances = run_case(case)
 
     bo_metrics = compute_trial_metrics(sim, num_target_ships=len(TARGET_SHIP_IDS))

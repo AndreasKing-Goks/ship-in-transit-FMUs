@@ -1,4 +1,4 @@
-"""Predict and partition Sobol candidates using a saved Group 1 Ax campaign.
+"""Partition completed Group 1 scenarios by observed safety and GP uncertainty.
 
 Uses the configured seeds. No traffic generation or FMU simulations are performed.
 """
@@ -12,40 +12,14 @@ import warnings
 import numpy as np
 import torch
 from ax.core.observation import ObservationFeatures
-from ax.core.parameter import ParameterType, RangeParameter
 from ax.service.ax_client import AxClient
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 from method_comparison.utils.config import HARDCODED_PARAMETERS
+from method_comparison.utils.case_sampler import encounters_from_parameters
 from method_comparison.utils.profiling import profile_campaign
-
-
-def sobol_candidates(ax_client, budget, seed):
-    """Draw float-range candidates using the saved experiment's bounds."""
-    if not isinstance(budget, int) or budget <= 0 or budget & (budget - 1):
-        raise ValueError("Sobol prediction budget must be a positive power of two")
-    parameters = list(ax_client.experiment.search_space.parameters.values())
-    if not parameters or any(
-        not isinstance(parameter, RangeParameter)
-        or parameter.parameter_type != ParameterType.FLOAT
-        or parameter.log_scale
-        for parameter in parameters
-    ):
-        raise ValueError("Partitioning requires non-logarithmic float range parameters")
-    if ax_client.experiment.search_space.parameter_constraints:
-        raise ValueError("Constrained search spaces are not supported by this sampler")
-    samples = torch.quasirandom.SobolEngine(
-        dimension=len(parameters), scramble=True, seed=seed,
-    ).draw(budget, dtype=torch.double).numpy()
-    lower = np.array([parameter.lower for parameter in parameters])
-    upper = np.array([parameter.upper for parameter in parameters])
-    samples = lower + samples * (upper - lower)
-    return [
-        {parameter.name: float(value) for parameter, value in zip(parameters, row)}
-        for row in samples
-    ]
 
 
 def predict_candidates(ax_client, candidates):
@@ -69,8 +43,8 @@ def predict_candidates(ax_client, candidates):
     return np.asarray(means, dtype=float), np.asarray(variances, dtype=float)
 
 
-def classify_candidates(candidates, means, variances, min_distance, percentile, collision_radius):
-    """Classify objective means and latent GP uncertainty in objective units."""
+def classify_candidates(trials, cases, means, variances, min_distance, percentile, collision_radius):
+    """Classify measured outcomes and latent GP uncertainty."""
     if not np.isfinite(collision_radius) or collision_radius <= 0:
         raise ValueError("Campaign collision radius must be finite and positive")
     if not np.isfinite(min_distance) or min_distance <= collision_radius:
@@ -81,26 +55,37 @@ def classify_candidates(candidates, means, variances, min_distance, percentile, 
         raise ValueError("Uncertainty percentile must be between 0 and 100")
     means = np.asarray(means, dtype=float)
     variances = np.asarray(variances, dtype=float)
-    if (not candidates or means.shape != (len(candidates),)
+    if (not trials or len(cases) != len(trials) or means.shape != (len(trials),)
             or variances.shape != means.shape
             or not np.all(np.isfinite(means))
             or not np.all(np.isfinite(variances)) or np.any(variances < 0)):
         raise ValueError("Each candidate requires a finite mean and nonnegative variance")
-    objective_threshold = float(np.log1p(min_distance - collision_radius))
     stds = np.sqrt(variances)
     uncertainty_threshold = float(np.percentile(stds, percentile))
     records = []
-    for parameters, mean, variance, std in zip(candidates, means, variances, stds):
-        safety = "safe" if mean > objective_threshold else "critical"
+    for trial, case, mean, variance, std in zip(trials, cases, means, variances, stds):
+        metrics = trial["metrics"]
+        distance = metrics["min_dist"]
+        failure_keys = ("own_ship_collision", "own_ship_grounding", "own_ship_navigation_failure")
+        if not np.isfinite(distance) or distance < 0 or any(
+            not isinstance(metrics[key], bool) for key in failure_keys
+        ):
+            raise ValueError(f"Invalid observed safety metrics for trial {trial['trial_index']}")
+        safe = distance > min_distance and not any(metrics[key] for key in failure_keys)
+        safety = "safe" if safe else "critical"
         uncertainty = "low" if std <= uncertainty_threshold else "high"
         records.append({
-            "parameters": parameters,
+            "trial_index": trial["trial_index"],
+            "parameters": trial["parameters"],
+            "observed_min_distance_m": distance,
+            "observed_own_ship_failure": any(metrics[key] for key in failure_keys),
+            "case": {"encounters": case["encounters"], "spawn_requests": case["spawn_requests"]},
             "objective_mean": float(mean),
             "objective_variance": float(variance),
             "objective_std": float(std),
-            "category": f"predicted_{safety}_{uncertainty}_uncertainty",
+            "category": f"observed_{safety}_{uncertainty}_uncertainty",
         })
-    return records, objective_threshold, uncertainty_threshold
+    return records, uncertainty_threshold
 
 
 def partition_campaign(results_dir, seed):
@@ -131,52 +116,60 @@ def partition_campaign(results_dir, seed):
     if penalized_count:
         warnings.warn(
             f"The GP includes {penalized_count} infeasibility penalties, not safety "
-            "measurements. Predicted-safe candidates still require trafficgen validation.",
+            "measurements and can affect GP predictions and uncertainty.",
             stacklevel=2,
         )
+    runs_path = results_dir / f"seed_{seed}.jsonl"
+    with runs_path.open(encoding="utf-8") as file:
+        cases = [json.loads(line) for line in file if line.strip()]
+    if len(cases) != len(evaluated):
+        raise ValueError("Saved Group 1 run count does not match completed trial count")
+    for trial, case in zip(evaluated, cases):
+        if case["encounters"] != encounters_from_parameters(trial["parameters"]):
+            raise ValueError(f"Saved encounter does not match trial {trial['trial_index']}")
+        if not case.get("spawn_requests"):
+            raise ValueError(f"Missing spawn requests for trial {trial['trial_index']}")
     client = AxClient.load_from_json_file(filepath=str(state_path))
-    budget = HARDCODED_PARAMETERS["partition_sobol_budget"]
-    candidates = sobol_candidates(client, budget, seed)
+    candidates = [trial["parameters"] for trial in evaluated]
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed)
         means, variances = predict_candidates(client, candidates)
     min_distance = HARDCODED_PARAMETERS["partition_min_distance"]
     percentile = HARDCODED_PARAMETERS["partition_uncertainty_percentile"]
-    records, objective_threshold, uncertainty_threshold = classify_candidates(
-        candidates, means, variances, min_distance, percentile, collision_radius,
+    records, uncertainty_threshold = classify_candidates(
+        evaluated, cases, means, variances, min_distance, percentile, collision_radius,
     )
     counts = dict(Counter(record["category"] for record in records))
     payload = {
         "metadata": {
             "ax_state": state_path.name,
             "objective_version": "minimum_distance_v1",
+            "source": "completed_group1_scenarios",
             "seed": seed,
-            "sobol_budget": budget,
             "evaluated_trials": len(evaluated),
             "penalized_trials": penalized_count,
             "min_distance_m": min_distance,
             "collision_radius_m": collision_radius,
-            "objective_threshold": objective_threshold,
             "uncertainty_percentile": percentile,
             "uncertainty_std_threshold": uncertainty_threshold,
-            "safe_rule": "objective_mean > objective_threshold",
+            "safe_rule": "min_dist > min_distance_m and no own-ship failure",
             "low_uncertainty_rule": "objective_std <= uncertainty_std_threshold",
-            "trafficgen_validated": False,
+            "trafficgen_validated": True,
             "category_counts": counts,
         },
         "candidates": records,
     }
-    output_path = results_dir / f"gp_partition_seed_{seed}.json"
+    output_path = results_dir / f"gp_observed_partition_seed_{seed}.json"
     with output_path.open("w", encoding="utf-8") as file:
         json.dump(payload, file, indent=2, allow_nan=False)
-    print(f"Saved {budget} GP predictions (no simulations): {output_path}")
+    print(f"Saved {len(records)} observed scenarios with GP uncertainty (no simulations): {output_path}")
     print(f"Category counts: {counts}")
     return output_path
 
 
 def main():
     results_dir = ROOT / "method_comparison" / "results" / "g1_sobol_bo_and_none"
-    for seed in range(1): #HARDCODED_PARAMETERS["seeds"]:
+    for seed in HARDCODED_PARAMETERS["seeds"]:
         with profile_campaign("g1_sobol_bo_and_none", seed, name="partition"):
             partition_campaign(results_dir, seed)
 

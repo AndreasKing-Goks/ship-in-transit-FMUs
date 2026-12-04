@@ -67,7 +67,11 @@ class ProfilingTests(unittest.TestCase):
                     with self.subTest(group=group):
                         path = ROOT / "method_comparison" / "simulation_groups" / group / filename
                         tree = ast.parse(path.read_text(encoding="utf-8"))
-                        loop = next(node for node in tree.body if isinstance(node, ast.For))
+                        body = tree.body
+                        if group in {"g2_gp_and_ast", "g4_gp_and_random"}:
+                            body = next(node for node in body
+                                        if isinstance(node, ast.FunctionDef) and node.name == "main").body
+                        loop = next(node for node in body if isinstance(node, ast.For))
                         state = temp_root / group
 
                         def optimize(**kwargs):
@@ -89,6 +93,7 @@ class ProfilingTests(unittest.TestCase):
                             ),
                             "run_ax_optimization": optimize, "save_results": lambda *args: None,
                             "sample_case": lambda rng: {}, "pick_encounters": lambda rng: {},
+                            "cases_by_seed": {0: [{}, {}]},
                             "build_case": lambda encounters: {}, "CaseNotGenerated": ValueError,
                             "make_random_policy": lambda rng: None, "ast_policy": None,
                             "run_case": lambda *args, **kwargs: (None, []),

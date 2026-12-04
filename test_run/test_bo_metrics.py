@@ -270,9 +270,14 @@ class MethodComparisonTrialTests(unittest.TestCase):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         functions = [
             node for node in tree.body
-            if isinstance(node, ast.FunctionDef)
-            and node.name in {"_encounters_from_parameters", "_evaluate_trial"}
+            if isinstance(node, ast.FunctionDef) and node.name == "_evaluate_trial"
         ]
+        sampler_path = ROOT / "method_comparison" / "utils" / "case_sampler.py"
+        sampler_tree = ast.parse(sampler_path.read_text(encoding="utf-8"))
+        functions.insert(0, next(
+            node for node in sampler_tree.body
+            if isinstance(node, ast.FunctionDef) and node.name == "encounters_from_parameters"
+        ))
         self.calls = {}
         self.namespace = {
             "TARGET_SHIP_IDS": ["TS1", "TS2"],

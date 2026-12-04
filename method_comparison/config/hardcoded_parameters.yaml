@@ -25,8 +25,7 @@ route_speed_setpoints_first: 0.0       # [m/s] route speeds are [0.0, trafficgen
 # ---------------------------------------------------------------------------
 # GP partitioning (prediction only, after the BO campaign)
 # ---------------------------------------------------------------------------
-partition_min_distance: 450.0          # [m] closest-distance cutoff for predicted safe vs critical
-partition_sobol_budget: 16384          # [GP query points] per campaign seed, not simulations
+partition_min_distance: 450.0          # [m] closest-distance cutoff for observed safe vs critical
 partition_uncertainty_percentile: 80.0 # percentile of GP standard deviations for the high/low cutoff
 
 # Record wall time for every campaign; enable detailed Python function profiles.
@@ -52,9 +51,9 @@ scope_length_mean: 4250.0              # [m] middle of the range
 scope_length_std: 1083.0               # [m] limits at 3 std
 
 # ---------------------------------------------------------------------------
-# Budget and seeds, the same for every group
+# Simulation budgets and seeds (Groups 2 and 4 use their observed-safe scenario count)
 # Placeholders until the budget and the number of repeats are decided.
 # ---------------------------------------------------------------------------
-budget: 500                            # [simulations] per seed
-budget_sobol: 50                           # [simulations] per seed for Sobol trials
-seeds: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]  # one method run per seed
+budget: 50 #500                            # [simulations] per seed
+budget_sobol: 10 #50                           # [simulations] per seed for Sobol trials
+seeds: [0] #[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]  # one method run per seed
