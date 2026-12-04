@@ -10,6 +10,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -33,7 +34,7 @@ DESIGNS = {}
 exec(compile((ROOT / "EBASTv2_core" / "reward_designs.py").read_text(encoding="utf-8"),
              "reward_designs.py", "exec"), DESIGNS)
 CORE = load_functions(ROOT / "orchestrator" / "bo_core.py", {
-    "np": np, "json": json,
+    "np": np, "json": json, "time": time,
     "RewardDesign7": DESIGNS["RewardDesign7"],
 })
 
@@ -363,9 +364,11 @@ class OptimizationTests(unittest.TestCase):
                          ObjectiveProperties=lambda **kwargs: kwargs,
                          traceback=SimpleNamespace(format_exc=lambda: "evaluation failed"))
         namespace = load_functions(ROOT / "orchestrator" / "bo_core.py", namespace)
+        phase_timings = {}
         with redirect_stdout(io.StringIO()):
             client, best, history = namespace["run_ax_optimization"](
-                "test", [], evaluate, total_trials=2, num_sobol_trials=0)
+                "test", [], evaluate, total_trials=2, num_sobol_trials=0,
+                phase_timings=phase_timings)
         self.assertEqual(client.data, {0: 55.0, 1: 30.0, 2: 55.0, 3: 50.0})
         self.assertEqual(best, {"x": 1})
         self.assertEqual(client.feasible_indices, [1, 3])
@@ -377,6 +380,7 @@ class OptimizationTests(unittest.TestCase):
         )
         self.assertEqual(history[1]["model_prediction"]["objective_mean"], 1.0)
         self.assertEqual(client.prediction_calls[0][2], {})
+        self.assertGreater(phase_timings["BoTorch"], 0)
 
     def test_save_results_persists_model_prediction(self):
         client = SimpleNamespace(

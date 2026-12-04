@@ -47,6 +47,7 @@ method_comparison/
     case_sampler.py            sample_case (random starts), build_case (starts a method picks)
     run_case.py                runs one case, with or without a disturbance policy
     policies.py                make_random_policy, ast_policy
+    profiling.py               campaign timing and optional Python profiles
     score.py                   score_run: run score and failure mode
     results.py                 save_run, load_runs, recreate_run
     orchestrators/             advanced (used by run_case, runs both simulation configs), simple (for reference)
@@ -108,6 +109,25 @@ consume the partition.
 
 Focused checks (including real Ax save/reload and 16,384 predictions, no FMUs):
 `python -m unittest discover -s test_run -p "test_*gp.py"`.
+
+### Comparing runtime
+
+Every group writes `campaign_profile_seed_<seed>.json` in its results folder.
+It records wall time, saved simulation runs, seconds per saved run, and
+completion status, including if the campaign stops with an exception.
+Group 1 also records the total wall time of its completed Sobol and BoTorch
+trial iterations, including proposal, evaluation, and rejected/replacement attempts.
+The final model fit and saving are included in campaign time but not in those
+phase totals. Group 1 partitioning writes separate `partition_profile_seed_*`
+files, so its preparation cost can be reported separately.
+
+Set `profiling_enabled: true` in `config/hardcoded_parameters.yaml` to also save
+a Python `.prof` file and a `.txt` report with the 30 functions taking the most
+cumulative time. Profiling adds overhead: leave it `false` for final wall-time
+comparisons, and use the same setting and simulation budget for every group.
+Native FMU and PyTorch operations may appear as a single call in the report.
+These measurements exclude shared imports, process startup, and shutdown.
+Existing result files do not contain these new measurements.
 
 ## 3. Protocol
 

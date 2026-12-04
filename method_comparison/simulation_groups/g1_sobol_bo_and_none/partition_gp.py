@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
 from method_comparison.utils.config import HARDCODED_PARAMETERS
+from method_comparison.utils.profiling import profile_campaign
 
 
 def sobol_candidates(ax_client, budget, seed):
@@ -176,7 +177,8 @@ def partition_campaign(results_dir, seed):
 def main():
     results_dir = ROOT / "method_comparison" / "results" / "g1_sobol_bo_and_none"
     for seed in range(1): #HARDCODED_PARAMETERS["seeds"]:
-        partition_campaign(results_dir, seed)
+        with profile_campaign("g1_sobol_bo_and_none", seed, name="partition"):
+            partition_campaign(results_dir, seed)
 
 
 if __name__ == "__main__":

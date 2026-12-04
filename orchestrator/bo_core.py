@@ -3,6 +3,7 @@
 import copy
 import json
 import re
+import time
 import traceback
 
 import numpy as np
@@ -431,6 +432,7 @@ def run_ax_optimization(
     num_sobol_trials=5,
     random_seed=7,
     infeasible_penalty=10.0,
+    phase_timings=None,
 ):
     """Execute the full Ax optimization loop.
 
@@ -449,6 +451,8 @@ def run_ax_optimization(
         Positive minimum penalty for infeasible BoTorch trials. The actual
         penalty stays above all observed feasible objectives; earlier penalties
         are updated when necessary because the logarithmic objective is unbounded.
+    phase_timings : dict, optional
+        Accumulate trial wall time by Sobol and BoTorch phase.
 
     How infeasible trials are handled (and why)
     -------------------------------------------
@@ -535,6 +539,7 @@ def run_ax_optimization(
             break
         attempts += 1
 
+        trial_start = time.perf_counter()
         parameters, trial_index = ax_client.get_next_trial()
 
         # Identify which phase generated this trial so infeasible trials are
@@ -610,6 +615,10 @@ def run_ax_optimization(
                 "model_prediction": model_prediction,
             }
         )
+        if phase_timings is not None:
+            phase_timings[phase] = phase_timings.get(phase, 0.0) + (
+                time.perf_counter() - trial_start
+            )
 
     print(
         f"Completed — Sobol: {completed['Sobol']}/{num_sobol_trials}, "

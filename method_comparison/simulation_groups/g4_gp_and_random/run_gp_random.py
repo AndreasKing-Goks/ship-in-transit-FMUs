@@ -17,6 +17,7 @@ sys.path.insert(0, str(ROOT))
 from method_comparison.utils.case_sampler import CaseNotGenerated, build_case
 from method_comparison.utils.config import HARDCODED_PARAMETERS
 from method_comparison.utils.policies import make_random_policy
+from method_comparison.utils.profiling import profile_campaign
 from method_comparison.utils.results import load_runs, save_run
 from method_comparison.utils.run_case import run_case
 from method_comparison.utils.score import score_run
@@ -38,24 +39,27 @@ for seed in SEEDS:
     if load_runs(GROUP, seed):
         sys.exit(f"{GROUP} already has runs for seed {seed}. Remove the file to run it again.")
 
-    rng = random.Random(seed)
-    random_policy = make_random_policy(rng)
     failures = 0
     start = time.perf_counter()
+    progress = {"runs": 0}
 
     run = 0
-    while run < BUDGET:
-        encounters = pick_encounters(rng)
-        try:
-            case = build_case(encounters)
-        except CaseNotGenerated:
-            continue  # not simulated, so not counted in the budget
+    with profile_campaign(GROUP, seed, progress):
+        rng = random.Random(seed)
+        random_policy = make_random_policy(rng)
+        while run < BUDGET:
+            encounters = pick_encounters(rng)
+            try:
+                case = build_case(encounters)
+            except CaseNotGenerated:
+                continue  # not simulated, so not counted in the budget
 
-        sim, disturbances = run_case(case, policy=random_policy)
-        score, failure = score_run(sim)
-        save_run(GROUP, seed, case, sim, disturbances, score, failure)
+            sim, disturbances = run_case(case, policy=random_policy)
+            score, failure = score_run(sim)
+            save_run(GROUP, seed, case, sim, disturbances, score, failure)
 
-        run += 1
-        failures += failure is not None
-        print(f"seed {seed}: {run}/{BUDGET} runs, {failures} failures, "
-              f"{time.perf_counter() - start:.0f} s")
+            run += 1
+            progress["runs"] = run
+            failures += failure is not None
+            print(f"seed {seed}: {run}/{BUDGET} runs, {failures} failures, "
+                  f"{time.perf_counter() - start:.0f} s")

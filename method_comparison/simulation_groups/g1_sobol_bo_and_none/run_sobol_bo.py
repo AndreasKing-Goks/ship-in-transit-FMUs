@@ -29,6 +29,7 @@ from method_comparison.utils.case_sampler import (
     build_case,
 )
 from method_comparison.utils.config import HARDCODED_PARAMETERS, TARGET_SHIP_IDS
+from method_comparison.utils.profiling import profile_campaign
 from method_comparison.utils.results import load_runs, save_run
 from method_comparison.utils.run_case import run_case
 from method_comparison.utils.score import score_run
@@ -37,7 +38,7 @@ GROUP = "g1_sobol_bo_and_none"
 BO_RESULTS_DIR = ROOT / "method_comparison" / "results" / GROUP
 SEEDS = HARDCODED_PARAMETERS["seeds"]
 BUDGET = HARDCODED_PARAMETERS["budget"]
-NUM_SOBOL_TRIALS = min(50, BUDGET)
+NUM_SOBOL_TRIALS = HARDCODED_PARAMETERS["budget_sobol"]
 ENCOUNTERS = [
     {"id": ship_id, "encounter_type": ENCOUNTER_TYPES[ship_id]}
     for ship_id in TARGET_SHIP_IDS
@@ -88,34 +89,36 @@ for seed in SEEDS:
     if load_runs(GROUP, seed):
         sys.exit(f"{GROUP} already has runs for seed {seed}. Remove the file to run it again.")
 
-    progress = {"runs": 0, "failures": 0}
+    progress = {"runs": 0, "failures": 0, "phase_seconds": {}}
 
     def evaluate_trial(parameters):
         return _evaluate_trial(parameters, seed, progress)
 
-    ax_client, best_parameters, history = run_ax_optimization(
-        experiment_name=f"{GROUP}_seed_{seed}",
-        parameter_space=PARAMETER_SPACE,
-        evaluate_fn=evaluate_trial,
-        total_trials=BUDGET,
-        num_sobol_trials=NUM_SOBOL_TRIALS,
-        random_seed=seed,
-    )
-
-    BO_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    save_results(
-        ax_client,
-        best_parameters,
-        history,
-        BO_RESULTS_DIR / f"ax_results_seed_{seed}.json",
-    )
-
-    if progress["runs"] != BUDGET:
-        raise RuntimeError(
-            f"{GROUP} seed {seed}: expected {BUDGET} saved runs, "
-            f"but the optimizer completed {progress['runs']}"
+    with profile_campaign(GROUP, seed, progress):
+        ax_client, best_parameters, history = run_ax_optimization(
+            experiment_name=f"{GROUP}_seed_{seed}",
+            parameter_space=PARAMETER_SPACE,
+            evaluate_fn=evaluate_trial,
+            total_trials=BUDGET,
+            num_sobol_trials=NUM_SOBOL_TRIALS,
+            random_seed=seed,
+            phase_timings=progress["phase_seconds"],
         )
 
-    ax_client.fit_model()
-    ax_client.save_to_json_file(filepath=str(state_path))
-    print(f"Saved final Ax state: {state_path}")
+        BO_RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+        save_results(
+            ax_client,
+            best_parameters,
+            history,
+            BO_RESULTS_DIR / f"ax_results_seed_{seed}.json",
+        )
+
+        if progress["runs"] != BUDGET:
+            raise RuntimeError(
+                f"{GROUP} seed {seed}: expected {BUDGET} saved runs, "
+                f"but the optimizer completed {progress['runs']}"
+            )
+
+        ax_client.fit_model()
+        ax_client.save_to_json_file(filepath=str(state_path))
+        print(f"Saved final Ax state: {state_path}")
