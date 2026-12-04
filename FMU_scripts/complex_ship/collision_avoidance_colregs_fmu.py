@@ -42,7 +42,11 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
         self.own_yaw_angle                  = 0.0
         self.own_speed_north                = 0.0
         self.own_speed_east                 = 0.0
-        
+        self.prev_wp_north                  = 0.0           # Own ship route leg, from the mission manager
+        self.prev_wp_east                   = 0.0
+        self.next_wp_north                  = 0.0
+        self.next_wp_east                   = 0.0
+
         for i in range(1,4):
             # For each ship, set the initial position to be far away, facing north, and static
             setattr(self, f"tar_{i}_north", 1e9)
@@ -74,6 +78,9 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
         self.prioritize_one_target          = False
         self.held_target_idx                = 0
         self.timer                          = 0.0
+        # Per target: the encounter and role held from the first avoidance action until the target is past
+        self.held_encounter_tar             = ["None", "None", "None"]
+        self.held_role_tar                  = ["None", "None", "None"]
         self.STARBOARD                      = +1.0
         self.PORT                           = -1.0
         
@@ -102,7 +109,11 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
         self.register_variable(Real("own_yaw_angle", causality=Fmi2Causality.input))
         self.register_variable(Real("own_speed_north", causality=Fmi2Causality.input))
         self.register_variable(Real("own_speed_east", causality=Fmi2Causality.input))
-        
+        self.register_variable(Real("prev_wp_north", causality=Fmi2Causality.input))
+        self.register_variable(Real("prev_wp_east", causality=Fmi2Causality.input))
+        self.register_variable(Real("next_wp_north", causality=Fmi2Causality.input))
+        self.register_variable(Real("next_wp_east", causality=Fmi2Causality.input))
+
         for i in range(1,4):
             self.register_variable(Real(f"tar_{i}_north", causality=Fmi2Causality.input))
             self.register_variable(Real(f"tar_{i}_east", causality=Fmi2Causality.input))
@@ -134,7 +145,27 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
         return (a + np.pi) % (2*np.pi) - np.pi
     
     
-    def COLREG_situation_assessment(self, beta_own_to_tar, beta_tar_to_own, range_rate, risk_score, turning_direction:String="STARBOARD"):
+    def cpa_on_route(self, r, v_tar):
+        # TCPA and DCPA to a target if the own ship sailed along its route from here, at its
+        # current speed. These do not change when the own ship turns to avoid the target.
+        speed       = np.linalg.norm([self.own_speed_north, self.own_speed_east])
+        leg_north   = self.next_wp_north - self.prev_wp_north
+        leg_east    = self.next_wp_east - self.prev_wp_east
+        if np.hypot(leg_north, leg_east) < 1e-6:
+            course  = self.own_yaw_angle        # No route leg yet
+        else:
+            course  = np.arctan2(leg_east, leg_north)
+        v           = v_tar - speed * np.array([np.cos(course), np.sin(course)])
+
+        v_norm_sq   = np.dot(v, v)
+        if v_norm_sq < 1e-6:
+            return np.nan, np.linalg.norm(r)
+        tcpa        = - np.dot(r, v) / v_norm_sq
+        return tcpa, np.linalg.norm(r + v * tcpa)
+
+
+    def COLREG_situation_assessment(self, beta_own_to_tar, beta_tar_to_own, range_rate, risk_score, turning_direction:String="STARBOARD",
+                                    held_encounter="None", held_role="None"):
         # Conditions
         beta_own_to_tar_deg         = np.rad2deg(beta_own_to_tar)
         beta_tar_to_own_deg         = np.rad2deg(beta_tar_to_own)
@@ -149,6 +180,15 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
         tar_on_starboard            = beta_own_to_tar_deg >= 5.0 and beta_own_to_tar_deg <= 112.5               # Target on starboard. O deg points North, CW
         tar_on_port                 = beta_own_to_tar_deg <= -5.0 and beta_own_to_tar_deg >= -112.5             # Target on starboard. O deg points North, CW 
         
+        # A held target keeps the encounter and role it had when the avoidance started, so the
+        # own ship's turn cannot change them
+        if held_role != "None":
+            own_is_overtaking_tar   = held_encounter == "OVERTAKING" and held_role == "GIVE_WAY"
+            tar_is_overtaking_own   = held_encounter == "OVERTAKING" and held_role == "STAND_ON"
+            is_head_on              = held_encounter == "HEAD_ON"
+            tar_on_starboard        = held_encounter == "CROSSING" and held_role == "GIVE_WAY"
+            tar_on_port             = held_encounter == "CROSSING" and held_role == "STAND_ON"
+
         encounter                   = "None"
         role                        = "None"
         heading_offset_deg          = 0.0
@@ -411,19 +451,39 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
                 tcpa = tcpa_list[i]
                 dcpa = dcpa_list[i]
                 rr   = range_rate_list[i]
-                
+
+                # A held target: whether it is past, and whether it is safe to return to the route,
+                # is judged as if the own ship sailed along its route, so the avoidance turn itself
+                # does not change it. The response follows the risk on the current heading.
+                held = self.held_role_tar[i] != "None"
+                if held:
+                    tcpa_route, dcpa_route = self.cpa_on_route(p_tar_list[i] - p_own, v_tar_list[i])
+                    # Past on the route -> release the target
+                    if not tcpa_route > 0.0:
+                        self.held_encounter_tar[i]  = "None"
+                        self.held_role_tar[i]       = "None"
+                        continue
+                    # Safe to sail along the route -> no action for this target, but keep holding it
+                    if dcpa_route > self.danger_zone_radius:
+                        continue
+                    # Opening on the current heading -> no risk, but keep avoiding
+                    if not (tcpa > 0.0 and rr < 0.0):
+                        candidates.append((0.0, i))
+                        continue
+
                 # Colav status
                 # Active if there exists target with (in order):
                 # dcpa < danger_zone_radius -> If it is going to violate the safety region
                 # tcpa > 0                  -> If collision will happen in the future
                 # tcpa < T_lookahead        -> If collision will happen soon
                 # rr   < 0 (ideally)        -> Ideally is closing in
-                
-                if dcpa > self.danger_zone_radius:
+                # (a held target only needs to be closing in)
+
+                if dcpa > self.danger_zone_radius and not held:
                     continue
                 if tcpa is None or tcpa <= 0:
                     continue
-                if tcpa > self.T_lookahead:
+                if tcpa > self.T_lookahead and not held:
                     continue
                 if rr >= 0:
                     continue
@@ -465,8 +525,21 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
                     beta_tar_to_own_list[i],
                     range_rate_list[i],
                     float(score),
-                    turning_direction=self.turning_direction
+                    turning_direction=self.turning_direction,
+                    held_encounter=self.held_encounter_tar[i],
+                    held_role=self.held_role_tar[i]
                 )
+
+                # A held give-way target keeps at least the soft heading offset until it is safe to
+                # return to the route, so a lower risk does not end the avoidance
+                if self.held_role_tar[i] == "GIVE_WAY" and heading_offset_deg == 0.0:
+                    direction           = self.PORT if self.turning_direction == "PORT" else self.STARBOARD
+                    heading_offset_deg  = direction * self.soft_heading_offset_deg
+
+                # Hold the encounter and role from the first avoidance action until the target is past
+                if heading_offset_deg != 0.0:
+                    self.held_encounter_tar[i]  = encounter
+                    self.held_role_tar[i]       = role
 
                 # Individual encounter and role outputs
                 self.output_ecounter_and_role(

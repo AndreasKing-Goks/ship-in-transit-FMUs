@@ -22,7 +22,9 @@ private:
     void COLREG_situation_assessment(double beta_own_to_tar, double beta_tar_to_own, double range_rate,
                                      double risk_score, const std::string& turning_direction,
                                      int& encounter, int& role, double& heading_offset_deg,
-                                     double& speed_reduction_factor);
+                                     double& speed_reduction_factor,
+                                     int held_encounter, int held_role);
+    void cpa_on_route(const double r[2], const double v_tar[2], double& tcpa, double& dcpa);
 
     // Parameters
     double soft_heading_offset_deg;     // Soft heading offset deg
@@ -48,6 +50,10 @@ private:
     double own_yaw_angle;
     double own_speed_north;
     double own_speed_east;
+    double prev_wp_north;       // Own ship route leg, from the mission manager
+    double prev_wp_east;
+    double next_wp_north;
+    double next_wp_east;
 
     double tar_north[3];        // tar_1_north .. tar_3_north
     double tar_east[3];         // tar_1_east  .. tar_3_east
@@ -77,6 +83,9 @@ private:
     bool prioritize_one_target;
     int held_target_idx;
     double timer;
+    // Per target: the encounter and role held from the first avoidance action until the target is past
+    int held_encounter_tar[3];  // held_encounter_tar_1 .. held_encounter_tar_3
+    int held_role_tar[3];       // held_role_tar_1 .. held_role_tar_3
 };
 
 #endif

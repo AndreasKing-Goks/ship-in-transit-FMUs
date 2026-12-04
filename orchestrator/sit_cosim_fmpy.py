@@ -52,7 +52,11 @@ class ShipInTransitCoSimulation(CoSimInstance):
         stepSize            = simu_config["stepSize"] # Number of seconds (int)
         self.stopTimeSec    = stopTime
         self.stepSizeSec    = stepSize
-        
+
+        # Navigation failure: cross-track error above the threshold for longer than the time limit
+        self.cross_track_error_threshold    = simu_config.get("cross_track_error_threshold", 500)     # [m]
+        self.cross_track_error_time_limit   = simu_config.get("cross_track_error_time_limit", 600)    # [s]
+
         # Initiate the parent class
         super().__init__(instanceName, stopTime, stepSize)
         
@@ -1031,7 +1035,7 @@ class ShipInTransitCoSimulation(CoSimInstance):
         # First compute the navigation failure warning
         nav_warn_now    = check_condition.is_ship_navigation_warning(
             e_ct    = e_ct,
-            e_tol   = 500
+            e_tol   = self.cross_track_error_threshold
         )
         
         # If no potential navigation failure recovery happens before the threshold time, turn this as True
@@ -1054,7 +1058,7 @@ class ShipInTransitCoSimulation(CoSimInstance):
             )
             
             # Condition 1: Ships being in th ewarning zone longer than the time limit
-            condition_1 = getattr(self, f'_navwarn_time_counter_{ship_id}') > 600
+            condition_1 = getattr(self, f'_navwarn_time_counter_{ship_id}') > self.cross_track_error_time_limit
             
             # Promote to failure if limit exceeded
             if condition_1:

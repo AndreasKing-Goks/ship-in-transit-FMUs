@@ -2,8 +2,8 @@ simulation:
   instanceName: Ship-Path Following Test
   stopTime: 10000
   stepSize: 5.0
-  cross_track_error_threshold: 500    # [m] navigation failure check, hard-coded in orchestrator/sit_cosim_fmpy.py
-  cross_track_error_time_limit: 600   # [s] navigation failure check, hard-coded in orchestrator/sit_cosim_fmpy.py
+  cross_track_error_threshold: 500    # [m] navigation failure: cross-track error above this ...
+  cross_track_error_time_limit: 600   # [s] ... for longer than this
 
 ships:
   - id: OS0
