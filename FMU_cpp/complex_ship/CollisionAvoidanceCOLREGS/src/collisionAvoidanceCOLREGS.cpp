@@ -199,8 +199,8 @@ void MODEL_IDENTIFIER::COLREG_situation_assessment(double beta_own_to_tar, doubl
                                   && std::abs(beta_own_to_tar_deg) > 112.5
                                   && closing);                                              // Target ship is behind and closing in
     bool is_head_on       = std::abs(beta_own_to_tar_deg) < 5.0 && std::abs(beta_tar_to_own_deg) < 5.0;  // Frontal encounter
-    bool tar_on_starboard = beta_own_to_tar_deg >= 5.0 && beta_own_to_tar_deg <= 112.5;    // Target on starboard. 0 deg points North, CW
-    bool tar_on_port      = beta_own_to_tar_deg <= -5.0 && beta_own_to_tar_deg >= -112.5;  // Target on port. 0 deg points North, CW
+    bool tar_on_starboard = beta_own_to_tar_deg >= 0.0 && beta_own_to_tar_deg <= 112.5;    // Target on starboard. 0 deg points North, CW
+    bool tar_on_port      = beta_own_to_tar_deg < 0.0 && beta_own_to_tar_deg >= -112.5;    // Target on port. 0 deg points North, CW
 
     // A held target keeps the encounter and role it had when the avoidance started, so the
     // own ship's turn cannot change them
@@ -218,17 +218,10 @@ void MODEL_IDENTIFIER::COLREG_situation_assessment(double beta_own_to_tar, doubl
     heading_offset_deg     = 0.0;
     speed_reduction_factor = 1.0;
 
-    double direction, opst_direction;
-    if (turning_direction == "PORT")
-    {
-        direction      = PORT;
-        opst_direction = STARBOARD;
-    }
-    else
-    {
-        direction      = STARBOARD;
-        opst_direction = PORT;
-    }
+    double direction = (turning_direction == "PORT") ? PORT : STARBOARD;
+
+    // Stand-on emergency action: turn away from the target
+    double away_direction = (beta_own_to_tar < 0.0) ? STARBOARD : PORT;
 
     // Give-way response, the same for overtaking give-way, head-on and crossing give-way
     auto give_way = [&]()
@@ -270,10 +263,10 @@ void MODEL_IDENTIFIER::COLREG_situation_assessment(double beta_own_to_tar, doubl
     {
         heading_offset_deg     = 0.0;
         speed_reduction_factor = 1.0;
-        // Warning -> Half speed, hard heading offset, opposite direction
+        // Warning -> Half speed, hard heading offset, away from the target
         if (risk_score > stand_on_danger_risk_score)
         {
-            heading_offset_deg     = opst_direction * hard_heading_offset_deg;
+            heading_offset_deg     = away_direction * hard_heading_offset_deg;
             speed_reduction_factor = 0.5;
         }
     };

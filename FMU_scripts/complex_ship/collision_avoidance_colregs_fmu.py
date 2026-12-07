@@ -177,8 +177,8 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
                                        and np.abs(beta_own_to_tar_deg) > 112.5 
                                        and closing)                                                             # Target ship is behind and closing in
         is_head_on                  = np.abs(beta_own_to_tar_deg) < 5.0 and np.abs(beta_tar_to_own_deg) < 5.0   # Frontal encounter
-        tar_on_starboard            = beta_own_to_tar_deg >= 5.0 and beta_own_to_tar_deg <= 112.5               # Target on starboard. O deg points North, CW
-        tar_on_port                 = beta_own_to_tar_deg <= -5.0 and beta_own_to_tar_deg >= -112.5             # Target on starboard. O deg points North, CW 
+        tar_on_starboard            = beta_own_to_tar_deg >= 0.0 and beta_own_to_tar_deg <= 112.5               # Target on starboard. O deg points North, CW
+        tar_on_port                 = beta_own_to_tar_deg < 0.0 and beta_own_to_tar_deg >= -112.5               # Target on port. O deg points North, CW
         
         # A held target keeps the encounter and role it had when the avoidance started, so the
         # own ship's turn cannot change them
@@ -196,11 +196,12 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
         
         if turning_direction == "PORT":
             direction       = self.PORT
-            opst_direction  = self.STARBOARD
         else:
             direction       = self.STARBOARD
-            opst_direction  = self.PORT
-        
+
+        # Stand-on emergency action: turn away from the target
+        away_direction      = self.STARBOARD if beta_own_to_tar < 0.0 else self.PORT
+
         # Overtaking give-way
         if own_is_overtaking_tar:
             encounter               = "OVERTAKING"
@@ -232,11 +233,11 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
             role                    = "STAND_ON"
             heading_offset_deg      = 0.0
             speed_reduction_factor  = 1.0
-            # Warning -> Half speed, hard heading offset, opposite direction
+            # Warning -> Half speed, hard heading offset, away from the target
             if risk_score > self.stand_on_danger_risk_score:
-                heading_offset_deg      = opst_direction * self.hard_heading_offset_deg
-                speed_reduction_factor  = 0.5     
-            
+                heading_offset_deg      = away_direction * self.hard_heading_offset_deg
+                speed_reduction_factor  = 0.5
+
         # Head on
         elif is_head_on:
             encounter               = "HEAD_ON"
@@ -293,10 +294,10 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
             role                    = "STAND_ON"
             heading_offset_deg      = 0.0
             speed_reduction_factor  = 1.0
-            # Warning -> Half speed, hard heading offset, opposite direction
+            # Warning -> Half speed, hard heading offset, away from the target
             if risk_score > self.stand_on_danger_risk_score:
-                heading_offset_deg      = opst_direction * self.hard_heading_offset_deg
-                speed_reduction_factor  = 0.5   
+                heading_offset_deg      = away_direction * self.hard_heading_offset_deg
+                speed_reduction_factor  = 0.5
             
         return encounter, role, heading_offset_deg, speed_reduction_factor
     
