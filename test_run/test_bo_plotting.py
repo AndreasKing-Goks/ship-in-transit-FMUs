@@ -15,6 +15,7 @@ import pandas as pd
 
 from orchestrator.utils import plot_bo_results, plot_bo_parameter_trajectories
 from method_comparison.simulation_groups.g1_sobol_bo_and_none import plotting
+from method_comparison.simulation_groups.g5_mc_and_none import plotting as mc_plotting
 
 
 class BOPlottingTests(unittest.TestCase):
@@ -142,6 +143,70 @@ class BOPlottingTests(unittest.TestCase):
             ), patch.object(plotting, "plot_bo_results") as plot:
                 with self.assertRaisesRegex(FileNotFoundError, "ax_results_seed_7"):
                     plotting.main()
+                plot.assert_not_called()
+
+    def test_mc_batch_keeps_failure_outcomes_and_plots_saved_samples(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            results = root / "method_comparison" / "results" / "g5_mc_and_none"
+            results.mkdir(parents=True)
+            runs = [
+                {"score": score, "failure": failure, "encounters": {
+                    "TS1": {"relativeSpeed": 0.8, "vectorTime": 15, "beta": index},
+                }}
+                for index, (score, failure) in enumerate(
+                    [(-6.0, None), (0.0, "collision"), (0.0, "navigation_failure")]
+                )
+            ]
+            for seed in (1, 4):
+                (results / f"seed_{seed}.jsonl").write_text(
+                    "".join(json.dumps(run) + "\n" for run in runs), encoding="utf-8"
+                )
+            df = mc_plotting.load_samples(results / "seed_1.jsonl")
+            self.assertEqual(list(df["objective"]), [6.0, 0.0, 0.0])
+            self.assertTrue(df["feasible"].all())
+            self.assertEqual(list(df["param_ts1_beta"]), [0, 1, 2])
+            fig, ax = plt.subplots()
+            mc_plotting.plot_bo_convergence(df, ax)
+            self.assertEqual(list(ax.collections[0].get_offsets()[:, 1]), [6.0, 0.0, 0.0])
+            self.assertIn("Monte Carlo", ax.collections[0].get_label())
+            plt.close(fig)
+            with patch.object(mc_plotting, "ROOT", root), patch.dict(
+                mc_plotting.HARDCODED_PARAMETERS, {"seeds": [1, 4]}
+            ), redirect_stdout(io.StringIO()):
+                mc_plotting.main()
+            self.assertEqual(
+                {path.name for path in results.glob("*.png")},
+                {f"seed_{seed}_metrics_{suffix}.png"
+                 for seed in (1, 4) for suffix in ("convergence", "param_trajectories")},
+            )
+            self.assertTrue((results / "seed_1_metrics.csv").is_file())
+            self.assertFalse(plt.get_fignums())
+
+    def test_mc_rejects_empty_or_invalid_samples(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "seed_0.jsonl"
+            path.write_text("", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "No saved simulations"):
+                mc_plotting.load_samples(path)
+            run = {"score": float("nan"), "failure": None,
+                   "encounters": {"TS1": {"relativeSpeed": 1, "vectorTime": 15, "beta": 0}}}
+            path.write_text(json.dumps(run) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Invalid score or failure"):
+                mc_plotting.load_samples(path)
+            run["score"] = -5
+            run["encounters"]["TS1"]["beta"] = float("inf")
+            path.write_text(json.dumps(run) + "\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "Invalid TS1.beta"):
+                mc_plotting.load_samples(path)
+
+    def test_mc_batch_rejects_missing_seed_before_plotting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(mc_plotting, "ROOT", Path(directory)), patch.dict(
+                mc_plotting.HARDCODED_PARAMETERS, {"seeds": [7]}
+            ), patch.object(mc_plotting, "plot_bo_convergence") as plot:
+                with self.assertRaisesRegex(FileNotFoundError, "seed_7"):
+                    mc_plotting.main()
                 plot.assert_not_called()
 
 
