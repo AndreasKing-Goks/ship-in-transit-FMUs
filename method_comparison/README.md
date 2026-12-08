@@ -100,6 +100,16 @@ the configured `budget`. Group 4 uses random disturbances; Group 2's AST
 policy is still a placeholder and must be implemented before it can run AST.
 Both require an observed partition file for each configured seed.
 
+After running the Group 1 campaigns and partitioner, generate a summary with:
+
+```powershell
+python method_comparison\simulation_groups\g1_sobol_bo_and_none\report.py
+```
+
+The script checks the saved histories, runs, partitions and timing profiles for
+every seed present, then overwrites `results/g1_sobol_bo_and_none/summary.md`.
+Missing, incomplete or inconsistent inputs stop report generation.
+
 Run Group 4 with `python method_comparison\simulation_groups\g4_gp_and_random\run_gp_random.py`.
 Existing group run files are not overwritten.
 
