@@ -274,11 +274,12 @@ def view_bo_results_table(results_json_path, save_csv=True, csv_output_path=None
 # =============================================================================================================
 # Bayesian Optimization Results Visualization
 # =============================================================================================================
-# Colors per generation phase used by the BO result plots.
+# Colors per sampling phase used by the campaign result plots.
 _PHASE_COLORS = {
     "Sobol": "#888888",            # gray   – random exploration phase
     "BoTorch": "#1f77b4",          # blue   – Bayesian (model-driven) phase
     "Fallback_Sobol": "#9467bd",   # purple – BoTorch fell back to a Sobol draw
+    "Monte Carlo": "#2ca02c",
 }
 _INFEASIBLE_COLOR = "#d62728"      # red    – trials that could not be evaluated
 
@@ -358,7 +359,7 @@ def plot_bo_parameter_trajectories(df, param_cols, color_by_objective=False):
     axes = axes.ravel()
     feasible = df[df["feasible"]]
     norm = None
-    markers = dict(zip(_PHASE_COLORS, ("o", "^", "s")))
+    markers = dict(zip(_PHASE_COLORS, ("o", "^", "s", "D")))
     if color_by_objective and not feasible.empty:
         objectives = feasible["objective"]
         if not np.isfinite(objectives).all():

@@ -132,6 +132,36 @@ Focused checks (including real Ax save/reload, no FMUs):
 
 ### Comparing runtime
 
+Generate a Group 5 Monte Carlo summary after its campaigns finish:
+
+```powershell
+python method_comparison\simulation_groups\g5_mc_and_none\report.py
+```
+
+This overwrites `results/g5_mc_and_none/summary.md` with safe/critical counts,
+recorded failures and timing statistics for every saved seed. Missing profiles,
+incomplete campaigns, count mismatches and invalid scores stop generation.
+Classification uses saved scores, `partition_min_distance` and the current
+simulation collision radius; keep that radius identical to the campaign's.
+Group 5 records do not include grounding flags, so the report explicitly notes
+that Group 1's additional grounding check cannot be applied. No simulations
+are replayed.
+
+Save Group 5 objective and sampled encounter parameter plots for all configured
+seeds with:
+
+```powershell
+python method_comparison\simulation_groups\g5_mc_and_none\plotting.py
+```
+
+This writes `seed_<seed>_metrics.csv`, `seed_<seed>_metrics_convergence.png`
+and `seed_<seed>_metrics_param_trajectories.png` in `results/g5_mc_and_none`.
+The plotted objective is the negative saved score: lower/red means more dangerous,
+matching the BO plot direction. Collisions and navigation failures remain valid
+samples with objective zero. Parameter panels share a color scale within each seed.
+No plots are displayed and no simulations are replayed; existing outputs are
+overwritten. Every configured seed must have a nonempty saved run file.
+
 Every group writes `campaign_profile_seed_<seed>.json` in its results folder.
 It records wall time, saved simulation runs, seconds per saved run, and
 completion status, including if the campaign stops with an exception.
