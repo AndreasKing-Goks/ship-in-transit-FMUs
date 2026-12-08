@@ -1,20 +1,49 @@
 """Tests for BO plotting options."""
 
+from contextlib import redirect_stdout
+import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from orchestrator.utils import plot_bo_results
+from orchestrator.utils import plot_bo_results, plot_bo_parameter_trajectories
+from method_comparison.simulation_groups.g1_sobol_bo_and_none import plotting
 
 
 class BOPlottingTests(unittest.TestCase):
     def tearDown(self):
         plt.close("all")
+
+    def test_objective_colors_share_scale_and_lower_is_red(self):
+        df = pd.DataFrame({
+            "trial": [0, 1, 2, 3], "phase": ["Sobol", "BoTorch", "BoTorch", "Sobol"],
+            "feasible": [True, True, True, False],
+            "objective": [0.0, 0.0, 8.0, float("inf")],
+            "param_speed": [5, 6, 7, 8], "param_angle": [10, 20, 30, 40],
+        })
+        fig = plot_bo_parameter_trajectories(
+            df, ["param_speed", "param_angle"], color_by_objective=True
+        )
+        fig.canvas.draw()
+        for ax in fig.axes[:2]:
+            sobol, bo, failed = ax.collections
+            self.assertIs(sobol.norm, bo.norm)
+            self.assertIs(sobol.norm, fig.axes[0].collections[0].norm)
+            self.assertEqual(list(sobol.get_facecolors()[0]), list(bo.get_facecolors()[0]))
+            low, high = bo.get_facecolors()
+            self.assertGreater(low[0], low[2])
+            self.assertGreater(high[2], high[0])
+            self.assertEqual(len(failed.get_offsets()), 1)
+            self.assertNotEqual(sobol.get_paths()[0].vertices.tolist(),
+                                bo.get_paths()[0].vertices.tolist())
+        self.assertIn("red = more dangerous", fig.axes[-1].get_ylabel())
 
     def test_feasible_only_without_parallel_coordinates(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -79,6 +108,41 @@ class BOPlottingTests(unittest.TestCase):
             self.assertFalse(objective.collections)
             self.assertEqual(len(trajectory.lines[0].get_xdata()), 0)
             self.assertFalse(trajectory.collections)
+
+    def test_group1_batch_saves_all_configured_seeds_and_closes_figures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            results = root / "method_comparison" / "results" / "g1_sobol_bo_and_none"
+            results.mkdir(parents=True)
+            for seed in (2, 5):
+                (results / f"ax_results_seed_{seed}.json").write_text(json.dumps({
+                    "history": [{
+                        "trial_index": 0, "trial_type": "Sobol",
+                        "trial_status": "COMPLETED", "parameters": {"speed": seed},
+                        "metrics": {"objective": 3.0},
+                    }],
+                }), encoding="utf-8")
+            with patch.object(plotting, "ROOT", root), patch.dict(
+                plotting.HARDCODED_PARAMETERS, {"seeds": [2, 5]}
+            ), redirect_stdout(io.StringIO()):
+                plotting.main()
+            self.assertEqual(
+                {path.name for path in results.glob("*.png")},
+                {f"ax_results_seed_{seed}_metrics_{suffix}.png"
+                 for seed in (2, 5) for suffix in ("convergence", "param_trajectories")},
+            )
+            for seed in (2, 5):
+                self.assertTrue((results / f"ax_results_seed_{seed}_metrics.csv").is_file())
+            self.assertFalse(plt.get_fignums())
+
+    def test_group1_batch_rejects_missing_history_before_plotting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(plotting, "ROOT", Path(directory)), patch.dict(
+                plotting.HARDCODED_PARAMETERS, {"seeds": [7]}
+            ), patch.object(plotting, "plot_bo_results") as plot:
+                with self.assertRaisesRegex(FileNotFoundError, "ax_results_seed_7"):
+                    plotting.main()
+                plot.assert_not_called()
 
 
 if __name__ == "__main__":
