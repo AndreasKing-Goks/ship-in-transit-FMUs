@@ -17,7 +17,10 @@ ax_results_path = (
 if ax_results_path.is_file():
     view_bo_results_table(ax_results_path, save_csv=True)
     metrics_path = ax_results_path.with_name(f"{ax_results_path.stem}_metrics.csv")
-    plot_bo_results(metrics_path, save=True, show=False)
+    plot_bo_results(
+        metrics_path, save=True, show=False,
+        feasible_only=True, include_parallel=False,
+    )
 else:
     print(
         f"No saved Ax history for {group}, seed {seed}: {ax_results_path}\n"
