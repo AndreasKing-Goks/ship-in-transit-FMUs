@@ -344,7 +344,8 @@ def plot_bo_convergence(df, ax):
     ax.set_ylabel("Objective  (= -danger_score, lower = better)")
     ax.set_title("Objective per trial and running best")
     ax.grid(True, alpha=0.3)
-    ax.legend(fontsize=8, loc="best")
+    if ax.get_legend_handles_labels()[0]:
+        ax.legend(fontsize=8, loc="best")
 
 
 def plot_bo_parameter_trajectories(df, param_cols):
@@ -430,8 +431,9 @@ def plot_bo_parallel_coordinates(df, param_cols):
     return fig
 
 
-def plot_bo_results(csv_path, save=True, show=True):
-    """Generate the three BO result figures from a metrics CSV.
+def plot_bo_results(csv_path, save=True, show=True, feasible_only=False,
+                    include_parallel=True):
+    """Generate BO result figures from a metrics CSV.
 
     Produces:
         1. Convergence  – objective per trial + running best (should trend down).
@@ -443,15 +445,21 @@ def plot_bo_results(csv_path, save=True, show=True):
     csv_path : str or Path
         Path to the ``*_metrics.csv`` file from a BO experiment.
     save : bool
-        If True, write the three PNG figures next to the CSV.
+        If True, write the PNG figures next to the CSV.
     show : bool
         If True, open the figure windows (blocks until closed).
+    feasible_only : bool
+        If True, exclude failed trials from all figures.
+    include_parallel : bool
+        If True, include the parallel-coordinates figure.
     """
     csv_path = Path(csv_path)
     df = load_bo_results(csv_path)
     param_cols = [c for c in df.columns if c.startswith("param_")]
     if not param_cols:
         raise ValueError(f"No 'param_*' columns found in {csv_path}")
+    if feasible_only:
+        df = df[df["feasible"]]
 
     out_dir = csv_path.parent
     stem = csv_path.stem
@@ -464,14 +472,15 @@ def plot_bo_results(csv_path, save=True, show=True):
     # 2) Per-parameter trajectories
     fig2 = plot_bo_parameter_trajectories(df, param_cols)
 
-    # 3) Parallel coordinates
-    fig3 = plot_bo_parallel_coordinates(df, param_cols)
+    if include_parallel:
+        fig3 = plot_bo_parallel_coordinates(df, param_cols)
 
     if save:
         fig1.savefig(out_dir / f"{stem}_convergence.png", dpi=150, bbox_inches="tight")
         fig2.savefig(out_dir / f"{stem}_param_trajectories.png", dpi=150, bbox_inches="tight")
-        fig3.savefig(out_dir / f"{stem}_parallel_coords.png", dpi=150, bbox_inches="tight")
-        print(f"Saved 3 figures next to {csv_path.name} in {out_dir}")
+        if include_parallel:
+            fig3.savefig(out_dir / f"{stem}_parallel_coords.png", dpi=150, bbox_inches="tight")
+        print(f"Saved {3 if include_parallel else 2} figures next to {csv_path.name} in {out_dir}")
 
     if show:
         plt.show()
