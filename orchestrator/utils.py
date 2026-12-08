@@ -11,6 +11,7 @@ import json
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
 
 
 # =============================================================================================================
@@ -348,13 +349,21 @@ def plot_bo_convergence(df, ax):
         ax.legend(fontsize=8, loc="best")
 
 
-def plot_bo_parameter_trajectories(df, param_cols):
-    """One subplot per parameter: value vs trial index, colored by phase."""
+def plot_bo_parameter_trajectories(df, param_cols, color_by_objective=False):
+    """Plot parameters by trial, colored by phase or objective (red = dangerous)."""
     n = len(param_cols)
     ncols = 2
     nrows = int(np.ceil(n / ncols))
     fig, axes = plt.subplots(nrows, ncols, figsize=(12, 3 * nrows), squeeze=False)
     axes = axes.ravel()
+    feasible = df[df["feasible"]]
+    norm = None
+    markers = dict(zip(_PHASE_COLORS, ("o", "^", "s")))
+    if color_by_objective and not feasible.empty:
+        objectives = feasible["objective"]
+        if not np.isfinite(objectives).all():
+            raise ValueError("Objective colors require finite objectives for evaluated trials")
+        norm = plt.Normalize(vmin=objectives.min(), vmax=objectives.max())
 
     for i, col in enumerate(param_cols):
         ax = axes[i]
@@ -362,14 +371,22 @@ def plot_bo_parameter_trajectories(df, param_cols):
         ax.plot(df["trial"], df[col], color="lightgray", linewidth=1, zorder=1)
         for phase, color in _PHASE_COLORS.items():
             sub = df[df["phase"] == phase]
+            if color_by_objective:
+                sub = sub[sub["feasible"]]
             if not sub.empty:
-                ax.scatter(sub["trial"], sub[col], s=30, color=color,
-                           label=phase, zorder=3)
+                if color_by_objective:
+                    ax.scatter(sub["trial"], sub[col], s=30, c=sub["objective"],
+                               cmap="RdYlBu", norm=norm, marker=markers[phase],
+                               label=phase, zorder=3)
+                else:
+                    ax.scatter(sub["trial"], sub[col], s=30, color=color,
+                               label=phase, zorder=3)
         # Mark infeasible trials in red so you see which regions failed.
         infeasible = df[~df["feasible"]]
         if not infeasible.empty:
             ax.scatter(infeasible["trial"], infeasible[col], marker="x", s=45,
-                       color=_INFEASIBLE_COLOR, zorder=4, label="infeasible")
+                       color="gray" if color_by_objective else _INFEASIBLE_COLOR,
+                       zorder=4, label="infeasible")
         ax.set_title(col.replace("param_", ""), fontsize=10)
         ax.set_xlabel("Trial")
         ax.set_ylabel("Value")
@@ -381,9 +398,20 @@ def plot_bo_parameter_trajectories(df, param_cols):
 
     # Single shared legend.
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="upper center", ncol=4, fontsize=9)
+    if color_by_objective:
+        handles = [
+            Line2D([], [], linestyle="none", marker=markers.get(label, "x"),
+                   color="gray", label=label)
+            for label in labels
+        ]
+    fig.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, 0.965),
+               ncol=4, fontsize=9)
     fig.suptitle("Search-space movement: parameter value per trial", y=1.0)
-    fig.tight_layout(rect=(0, 0, 1, 0.96))
+    fig.tight_layout(rect=(0, 0, 0.90 if norm is not None else 1, 0.96))
+    if norm is not None:
+        cax = fig.add_axes((0.91, 0.15, 0.015, 0.65))
+        colorbar = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap="RdYlBu"), cax=cax)
+        colorbar.set_label("Objective (lower / red = more dangerous)")
     return fig
 
 
@@ -432,7 +460,7 @@ def plot_bo_parallel_coordinates(df, param_cols):
 
 
 def plot_bo_results(csv_path, save=True, show=True, feasible_only=False,
-                    include_parallel=True):
+                    include_parallel=True, color_by_objective=False):
     """Generate BO result figures from a metrics CSV.
 
     Produces:
@@ -452,6 +480,9 @@ def plot_bo_results(csv_path, save=True, show=True, feasible_only=False,
         If True, exclude failed trials from all figures.
     include_parallel : bool
         If True, include the parallel-coordinates figure.
+    color_by_objective : bool
+        If True, color parameter samples by objective (red = lower / more dangerous),
+        using marker shapes for generation phases.
     """
     csv_path = Path(csv_path)
     df = load_bo_results(csv_path)
@@ -470,7 +501,7 @@ def plot_bo_results(csv_path, save=True, show=True, feasible_only=False,
     fig1.tight_layout()
 
     # 2) Per-parameter trajectories
-    fig2 = plot_bo_parameter_trajectories(df, param_cols)
+    fig2 = plot_bo_parameter_trajectories(df, param_cols, color_by_objective=color_by_objective)
 
     if include_parallel:
         fig3 = plot_bo_parallel_coordinates(df, param_cols)

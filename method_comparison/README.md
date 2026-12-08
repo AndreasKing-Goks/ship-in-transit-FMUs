@@ -110,6 +110,20 @@ The script checks the saved histories, runs, partitions and timing profiles for
 every seed present, then overwrites `results/g1_sobol_bo_and_none/summary.md`.
 Missing, incomplete or inconsistent inputs stop report generation.
 
+Save objective and search-space plots for all configured Group 1 seeds with:
+
+```powershell
+python method_comparison\simulation_groups\g1_sobol_bo_and_none\plotting.py
+```
+
+This writes each seed's metrics CSV and two PNGs alongside its Ax history in
+`results/g1_sobol_bo_and_none`, excluding failed trials. It does not open plot
+windows or replay simulations. Existing files with the same names are overwritten;
+every configured seed must have a saved Ax history.
+Parameter samples are colored by objective: red means lower objective (more
+dangerous), blue means higher objective. All parameter panels within a seed share
+one color scale; marker shapes distinguish Sobol, BoTorch and fallback Sobol phases.
+
 Run Group 4 with `python method_comparison\simulation_groups\g4_gp_and_random\run_gp_random.py`.
 Existing group run files are not overwritten.
 
