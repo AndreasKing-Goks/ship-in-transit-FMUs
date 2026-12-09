@@ -96,9 +96,10 @@ These classes describe the sampled BO campaign, not the whole parameter space.
 
 Groups 2 and 4 each reuse every observed-safe case and its exact spawn requests
 once per seed; no trafficgen retry is needed. Their run counts may be lower than
-the configured `budget`. Group 4 uses random disturbances; Group 2's AST
+the configured `budget`. Group 3 samples new random cases, using the same
+observed-safe count per seed as Group 2. Group 4 uses random disturbances; Group 2's AST
 policy is still a placeholder and must be implemented before it can run AST.
-Both require an observed partition file for each configured seed.
+Groups 2, 3 and 4 require an observed partition file for each configured seed.
 
 After running the Group 1 campaigns and partitioner, generate a summary with:
 
@@ -229,6 +230,7 @@ Basic rules to follow when running the analyses for the paper.
 
    - Groups 2 and 4 use the same observed-safe starts, so 2 vs 4 compares
      AST with random disturbances.
+   - Group 3 draws new random starts, matching Group 2's scenario count per seed.
    - "random" disturbances are drawn from a normal distribution, kept inside the
      limits above.
 5. **Score:** how do we score one run?
@@ -254,8 +256,8 @@ Basic rules to follow when running the analyses for the paper.
 
 ## 4. Running a group
 
-Each group folder has a runner script. Groups 1, 3 and 5 use `budget` simulations
-per seed; Groups 2 and 4 use the observed-safe scenario count. Run e.g.
+Each group folder has a runner script. Groups 1 and 5 use `budget` simulations
+per seed; Groups 2, 3 and 4 use the observed-safe scenario count. Run e.g.
 
 ```
 python method_comparison/simulation_groups/g5_mc_and_none/run_mc.py

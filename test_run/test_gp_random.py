@@ -1,4 +1,4 @@
-"""Tests for reusing observed-safe scenarios in Groups 2 and 4."""
+"""Tests for observed-safe scenarios and matched random budgets."""
 
 from contextlib import nullcontext, redirect_stdout
 import io
@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from method_comparison.simulation_groups.g2_gp_and_ast import run_gp_ast
+from method_comparison.simulation_groups.g3_random_and_ast import run_random_ast
 from method_comparison.simulation_groups.g4_gp_and_random import run_gp_random
 from method_comparison.utils import results
 
@@ -57,8 +58,29 @@ class GpScenarioTests(unittest.TestCase):
                 self.assertEqual([call.args[0] for call in run.call_args_list], cases)
                 self.assertEqual(save.call_count, 2)
 
+    def test_group3_samples_new_cases_matching_each_safe_count(self):
+        cases_by_seed = {0: [{"id": "safe1"}, {"id": "safe2"}], 1: [{"id": "safe3"}], 2: []}
+        random_cases = [{"id": "random1"}, {"id": "random2"}, {"id": "random3"}]
+        with patch.object(run_random_ast, "SEEDS", [0, 1, 2]), \
+                patch.object(run_random_ast, "load_safe_partition_cases",
+                             side_effect=lambda seed: cases_by_seed[seed]), \
+                patch.object(run_random_ast, "load_runs", return_value=[]), \
+                patch.object(run_random_ast, "profile_campaign", return_value=nullcontext()), \
+                patch.object(run_random_ast, "sample_case", side_effect=random_cases) as sample, \
+                patch.object(run_random_ast, "run_case", return_value=("sim", [])) as run, \
+                patch.object(run_random_ast, "score_run", return_value=(0.0, None)), \
+                patch.object(run_random_ast, "save_run") as save, \
+                redirect_stdout(io.StringIO()):
+            run_random_ast.main()
+
+        self.assertEqual(sample.call_count, 3)
+        self.assertEqual([call.args[0] for call in run.call_args_list], random_cases)
+        self.assertTrue(all(call.kwargs["policy"] is run_random_ast.ast_policy
+                            for call in run.call_args_list))
+        self.assertEqual([call.args[1] for call in save.call_args_list], [0, 0, 1])
+
     def test_missing_partition_stops_before_running(self):
-        for module in (run_gp_ast, run_gp_random):
+        for module in (run_gp_ast, run_random_ast, run_gp_random):
             with self.subTest(group=module.GROUP), \
                     patch.object(module, "SEEDS", [0, 1]), \
                     patch.object(module, "load_safe_partition_cases",

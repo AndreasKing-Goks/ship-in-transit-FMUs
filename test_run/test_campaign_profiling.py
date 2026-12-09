@@ -68,7 +68,7 @@ class ProfilingTests(unittest.TestCase):
                         path = ROOT / "method_comparison" / "simulation_groups" / group / filename
                         tree = ast.parse(path.read_text(encoding="utf-8"))
                         body = tree.body
-                        if group in {"g2_gp_and_ast", "g4_gp_and_random"}:
+                        if group in {"g2_gp_and_ast", "g3_random_and_ast", "g4_gp_and_random"}:
                             body = next(node for node in body
                                         if isinstance(node, ast.FunctionDef) and node.name == "main").body
                         loop = next(node for node in body if isinstance(node, ast.For))
