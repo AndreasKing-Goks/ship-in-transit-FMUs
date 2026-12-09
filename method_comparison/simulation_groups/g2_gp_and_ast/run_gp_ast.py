@@ -22,6 +22,28 @@ from method_comparison.utils.score import score_run
 GROUP = "g2_gp_and_ast"
 SEEDS = HARDCODED_PARAMETERS["seeds"]
 
+# AST integration outline (not implemented):
+#
+#   load the selected trained model and its training configuration once
+#   validate its observation/action spaces and normalization bounds
+#   for each seed:
+#       for each observed-safe case from the partition:
+#           reset the policy's episode state (including RPPO's LSTM state)
+#           run_case(case, policy=policy_for_this_episode)
+#           score and save the run as below
+#
+# Implement the shared policy in utils/policies.py for Groups 2 and 3:
+#   at each waypoint request, build the model's normalized observation from sim
+#   predict an action, retaining recurrent state between requests if applicable
+#   denormalize the action using the training bounds and return an angle and
+#   length for every requesting ship, in the model's target-ship order
+#
+# Before implementing, resolve the training/comparison COLAV observation mismatch
+# and the different maximum waypoint counts; do not silently substitute values.
+# Check the checkpoint's training setup, inference mode, and seeding, and test
+# the adapter against the original environment before running the campaign.
+# Until then, ast_policy raises NotImplementedError on the first waypoint request.
+
 
 def main():
     cases_by_seed = {seed: load_safe_partition_cases(seed) for seed in SEEDS}
