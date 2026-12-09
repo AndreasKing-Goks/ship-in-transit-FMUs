@@ -29,7 +29,9 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
         self.own_ship_sog_max               = 6.0           # in m/s
         self.turning_direction              = "STARBOARD"
         self.colav_tag                      = "colregs-compliant_colav"
-        
+        self.action_list_enabled            = 0.0           # 1: choose the give-way action from ACTION_LIST, 0: risk-level response
+        self.safe_passing_distance          = 926.0         # [m] predicted passing distance an action from ACTION_LIST must give
+
         self.give_way_low_risk_score        = 0.6
         self.give_way_medium_risk_score     = 0.75
         self.give_way_high_risk_score       = 0.85
@@ -81,6 +83,7 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
         # Per target: the encounter and role held from the first avoidance action until the target is past
         self.held_encounter_tar             = ["None", "None", "None"]
         self.held_role_tar                  = ["None", "None", "None"]
+        self.list_action_idx                = -1            # Action from ACTION_LIST being taken, -1 = none
         self.STARBOARD                      = +1.0
         self.PORT                           = -1.0
         
@@ -96,7 +99,9 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
         self.register_variable(Real("own_ship_sog_max", causality=Fmi2Causality.parameter, variability=Fmi2Variability.tunable))
         self.register_variable(String("turning_direction", causality=Fmi2Causality.parameter, variability=Fmi2Variability.tunable))
         self.register_variable(String("colav_tag", causality=Fmi2Causality.parameter, variability=Fmi2Variability.tunable))
-        
+        self.register_variable(Real("action_list_enabled", causality=Fmi2Causality.parameter, variability=Fmi2Variability.tunable))
+        self.register_variable(Real("safe_passing_distance", causality=Fmi2Causality.parameter, variability=Fmi2Variability.tunable))
+
         self.register_variable(Real("give_way_low_risk_score", causality=Fmi2Causality.parameter, variability=Fmi2Variability.tunable))
         self.register_variable(Real("give_way_medium_risk_score", causality=Fmi2Causality.parameter, variability=Fmi2Variability.tunable))
         self.register_variable(Real("give_way_high_risk_score", causality=Fmi2Causality.parameter, variability=Fmi2Variability.tunable))
@@ -145,6 +150,44 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
         return (a + np.pi) % (2*np.pi) - np.pi
     
     
+    # Give-way actions, least drastic first: (starboard turn from the route course [deg], speed factor)
+    ACTION_LIST = [(30.0, 1.0), (30.0, 0.5), (60.0, 1.0), (60.0, 0.5), (90.0, 1.0), (90.0, 0.5), (60.0, 0.0)]
+
+
+    def predicted_passing_distance(self, heading_offset_deg, speed_factor, targets, p_own, p_tar_list, v_tar_list):
+        # Smallest predicted passing distance to the targets if the own ship sailed the route course plus
+        # the heading offset, at its cruise speed times the speed factor, and every target kept its course and speed
+        leg_north   = self.next_wp_north - self.prev_wp_north
+        leg_east    = self.next_wp_east - self.prev_wp_east
+        route       = self.own_yaw_angle if np.hypot(leg_north, leg_east) < 1e-6 else np.arctan2(leg_east, leg_north)
+        course      = route + np.deg2rad(heading_offset_deg)
+        v_own       = self.own_ship_sog_max * speed_factor * np.array([np.cos(course), np.sin(course)])
+
+        passing = np.inf
+        for i in targets:
+            r = p_tar_list[i] - p_own
+            v = v_tar_list[i] - v_own
+            v_norm_sq = np.dot(v, v)
+            tcpa = 0.0 if v_norm_sq < 1e-6 else max(0.0, - np.dot(r, v) / v_norm_sq)
+            passing = min(passing, np.linalg.norm(r + v * tcpa))
+        return passing
+
+
+    def choose_list_action(self, targets, p_own, p_tar_list, v_tar_list):
+        # Keep the current action while it still gives the safe passing distance. Otherwise take the
+        # first later action that does, or, if none does, the later action with the largest passing distance.
+        passing = [self.predicted_passing_distance(offset, factor, targets, p_own, p_tar_list, v_tar_list)
+                   for offset, factor in self.ACTION_LIST]
+        current = self.list_action_idx
+        if current >= 0 and passing[current] >= self.safe_passing_distance:
+            return current
+        for k in range(current + 1, len(self.ACTION_LIST)):
+            if passing[k] >= self.safe_passing_distance:
+                return k
+        start = max(current, 0)
+        return max(range(start, len(self.ACTION_LIST)), key=lambda k: passing[k])
+
+
     def cpa_on_route(self, r, v_tar):
         # TCPA and DCPA to a target if the own ship sailed along its route from here, at its
         # current speed. These do not change when the own ship turns to avoid the target.
@@ -591,7 +634,20 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
                 # hod_lists = (hod, i)
                 speed_reduction_factor  = next((srf for srf, i in srf_lists if i == idx), 1.0)
                 heading_offset_deg      = next((hod for hod, i in hod_lists if i == idx), 0.0)
-                
+
+                # Give-way action from ACTION_LIST, when any target needs a give-way action
+                give_way_needed = any(rol == "GIVE_WAY" and hod != 0.0
+                                      for (rol, i), (hod, _) in zip(rol_lists, hod_lists))
+                if self.action_list_enabled > 0.5 and give_way_needed:
+                    targets                 = [i for _, i in candidates]
+                    self.list_action_idx    = self.choose_list_action(targets, p_own, p_tar_list, v_tar_list)
+                    offset, factor          = self.ACTION_LIST[self.list_action_idx]
+                    direction               = self.PORT if self.turning_direction == "PORT" else self.STARBOARD
+                    heading_offset_deg      = direction * offset
+                    speed_reduction_factor  = factor
+                else:
+                    self.list_action_idx    = -1
+
                 # OUTPUTS
                 self.colav_speed_reduction_factor   = speed_reduction_factor
                 self.colav_heading_offset_deg       = heading_offset_deg
@@ -616,7 +672,8 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
                 self.colav_heading_offset_deg       = 0.0 # OUTPUT
                 self.held_encounter_status          = 0
                 self.held_role_status               = 0
-                
+                self.list_action_idx                = -1
+
                 # No target ship is prioritized
                 self.ship_priority_idx              = -1
             

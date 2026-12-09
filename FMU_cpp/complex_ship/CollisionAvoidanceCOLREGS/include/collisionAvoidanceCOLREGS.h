@@ -4,6 +4,7 @@
 #include "systemBaseWithSolvers.h"
 
 #include <string>
+#include <vector>
 
 // COLREGS Compliant Simple Collision Avoidance C++ FMU implementation.
 // Simple collision avoidance algorithm for up to three target ships, steering through
@@ -25,6 +26,9 @@ private:
                                      double& speed_reduction_factor,
                                      int held_encounter, int held_role);
     void cpa_on_route(const double r[2], const double v_tar[2], double& tcpa, double& dcpa);
+    double predicted_passing_distance(double heading_offset_deg, double speed_factor, const std::vector<int>& targets,
+                                      const double p_own[2]);
+    int choose_list_action(const std::vector<int>& targets, const double p_own[2]);
 
     // Parameters
     double soft_heading_offset_deg;     // Soft heading offset deg
@@ -37,6 +41,8 @@ private:
     double own_ship_sog_max;            // in m/s
     std::string turning_direction;
     std::string colav_tag;
+    double action_list_enabled;         // 1: choose the give-way action from ACTION_LIST, 0: risk-level response
+    double safe_passing_distance;       // Predicted passing distance an action from ACTION_LIST must give [m]
 
     double give_way_low_risk_score;
     double give_way_medium_risk_score;
@@ -86,6 +92,7 @@ private:
     // Per target: the encounter and role held from the first avoidance action until the target is past
     int held_encounter_tar[3];  // held_encounter_tar_1 .. held_encounter_tar_3
     int held_role_tar[3];       // held_role_tar_1 .. held_role_tar_3
+    int list_action_idx;        // Action from ACTION_LIST being taken, -1 = none
 };
 
 #endif

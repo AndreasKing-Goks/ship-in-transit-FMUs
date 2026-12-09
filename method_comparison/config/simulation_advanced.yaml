@@ -200,6 +200,8 @@ ships:
         T_lookahead: 900.0
         own_ship_sog_max: 6.0
         turning_direction: "STARBOARD"
+        action_list_enabled: 1             # give way with the first action in the COLAV's action list that passes safely
+        safe_passing_distance: 926.0       # [m] 0.5 nm
         give_way_low_risk_score: 0.6
         give_way_medium_risk_score: 0.75
         give_way_high_risk_score: 0.85

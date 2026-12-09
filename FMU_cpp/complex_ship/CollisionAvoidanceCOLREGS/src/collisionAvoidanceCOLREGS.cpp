@@ -51,6 +51,8 @@ MODEL_IDENTIFIER::MODEL_IDENTIFIER(std::shared_ptr<LoggerBase> _logger, std::str
     RegisterReal(own_ship_sog_max,        "own_ship_sog_max",        6.0,   ScalarVariable::Type::TunableParameter);
     RegisterString(turning_direction, "turning_direction", "STARBOARD",               ScalarVariable::Type::TunableParameter);
     RegisterString(colav_tag,         "colav_tag",         "colregs-compliant_colav", ScalarVariable::Type::TunableParameter);
+    RegisterReal(action_list_enabled,   "action_list_enabled",   0.0,   ScalarVariable::Type::TunableParameter);
+    RegisterReal(safe_passing_distance, "safe_passing_distance", 926.0, ScalarVariable::Type::TunableParameter);
 
     RegisterReal(give_way_low_risk_score,    "give_way_low_risk_score",    0.6,  ScalarVariable::Type::TunableParameter);
     RegisterReal(give_way_medium_risk_score, "give_way_medium_risk_score", 0.75, ScalarVariable::Type::TunableParameter);
@@ -61,7 +63,8 @@ MODEL_IDENTIFIER::MODEL_IDENTIFIER(std::shared_ptr<LoggerBase> _logger, std::str
     // fmicpp 0.5 registers Type::TunableParameter as fixed, so set it again here
     for (const char* tunable : {"soft_heading_offset_deg", "hard_heading_offset_deg", "danger_zone_radius",
                                 "collision_zone_radius", "hold_time", "T_lookahead", "own_ship_sog_max",
-                                "turning_direction", "colav_tag", "give_way_low_risk_score",
+                                "turning_direction", "colav_tag", "action_list_enabled", "safe_passing_distance",
+                                "give_way_low_risk_score",
                                 "give_way_medium_risk_score", "give_way_high_risk_score",
                                 "give_way_danger_risk_score", "stand_on_danger_risk_score"})
     {
@@ -122,6 +125,7 @@ MODEL_IDENTIFIER::MODEL_IDENTIFIER(std::shared_ptr<LoggerBase> _logger, std::str
         RegisterInternal(held_encounter_tar[i - 1], "held_encounter_tar_" + std::to_string(i), ENCOUNTER_NONE);
         RegisterInternal(held_role_tar[i - 1],      "held_role_tar_" + std::to_string(i),      ROLE_NONE);
     }
+    RegisterInternal(list_action_idx, "list_action_idx", -1);
 }
 
 // Same as Python: (a + pi) % (2*pi) - pi.
@@ -151,6 +155,68 @@ static double dot2(const double a[2], const double b[2])
 
 // Same as np.rad2deg
 static double rad2deg(double rad) { return rad * (180.0 / std::numbers::pi); }
+
+// Give-way actions, least drastic first: starboard turn from the route course [deg] and speed factor
+static const int ACTION_COUNT = 7;
+static const double ACTION_LIST[ACTION_COUNT][2] = {
+    {30.0, 1.0}, {30.0, 0.5}, {60.0, 1.0}, {60.0, 0.5}, {90.0, 1.0}, {90.0, 0.5}, {60.0, 0.0}};
+
+double MODEL_IDENTIFIER::predicted_passing_distance(double heading_offset_deg, double speed_factor,
+                                                    const std::vector<int>& targets, const double p_own[2])
+{
+    // Smallest predicted passing distance to the targets if the own ship sailed the route course plus
+    // the heading offset, at its cruise speed times the speed factor, and every target kept its course and speed
+    double leg[2] = {next_wp_north - prev_wp_north, next_wp_east - prev_wp_east};
+    double route  = (std::hypot(leg[0], leg[1]) < 1e-6) ? own_yaw_angle : std::atan2(leg[1], leg[0]);
+    double course = route + heading_offset_deg * (std::numbers::pi / 180.0);
+    double speed  = own_ship_sog_max * speed_factor;
+    double v_own[2] = {speed * std::cos(course), speed * std::sin(course)};
+
+    double passing = std::numeric_limits<double>::infinity();
+    for (int i : targets)
+    {
+        double r[2] = {tar_north[i] - p_own[0], tar_east[i] - p_own[1]};
+        double v[2] = {tar_speed_north[i] - v_own[0], tar_speed_east[i] - v_own[1]};
+        double v_norm_sq = dot2(v, v);
+        double tcpa = (v_norm_sq < 1e-6) ? 0.0 : std::max(0.0, -dot2(r, v) / v_norm_sq);
+        double r_cpa[2] = {r[0] + v[0] * tcpa, r[1] + v[1] * tcpa};
+        passing = std::min(passing, std::sqrt(dot2(r_cpa, r_cpa)));
+    }
+    return passing;
+}
+
+int MODEL_IDENTIFIER::choose_list_action(const std::vector<int>& targets, const double p_own[2])
+{
+    // Keep the current action while it still gives the safe passing distance. Otherwise take the
+    // first later action that does, or, if none does, the later action with the largest passing distance.
+    double passing[ACTION_COUNT];
+    for (int k = 0; k < ACTION_COUNT; k++)
+    {
+        passing[k] = predicted_passing_distance(ACTION_LIST[k][0], ACTION_LIST[k][1], targets, p_own);
+    }
+    int current = list_action_idx;
+    if (current >= 0 && passing[current] >= safe_passing_distance)
+    {
+        return current;
+    }
+    for (int k = current + 1; k < ACTION_COUNT; k++)
+    {
+        if (passing[k] >= safe_passing_distance)
+        {
+            return k;
+        }
+    }
+    // Same as Python max(range(start, n), key=passing): the first of equal distances is kept
+    int best = std::max(current, 0);
+    for (int k = best; k < ACTION_COUNT; k++)
+    {
+        if (passing[k] > passing[best])
+        {
+            best = k;
+        }
+    }
+    return best;
+}
 
 void MODEL_IDENTIFIER::cpa_on_route(const double r[2], const double v_tar[2], double& tcpa, double& dcpa)
 {
@@ -606,9 +672,36 @@ void MODEL_IDENTIFIER::do_step(double current_time, double step_size)
             // If prioritize one target use held_target_idx, else use idx
             ship_priority_idx = prioritize_one_target ? held_target_idx : idx;
 
+            // The COLAV command of the best target
+            double speed_reduction_factor = srf_list[idx];
+            double heading_offset_deg     = hod_list[idx];
+
+            // Give-way action from ACTION_LIST, when any target needs a give-way action
+            bool give_way_needed = false;
+            std::vector<int> targets;
+            for (const Candidate& candidate : candidates)
+            {
+                targets.push_back(candidate.i);
+                if (rol_list[candidate.i] == ROLE_GIVE_WAY && hod_list[candidate.i] != 0.0)
+                {
+                    give_way_needed = true;
+                }
+            }
+            if (action_list_enabled > 0.5 && give_way_needed)
+            {
+                list_action_idx          = choose_list_action(targets, p_own);
+                double direction         = (turning_direction == "PORT") ? PORT : STARBOARD;
+                heading_offset_deg       = direction * ACTION_LIST[list_action_idx][0];
+                speed_reduction_factor   = ACTION_LIST[list_action_idx][1];
+            }
+            else
+            {
+                list_action_idx = -1;
+            }
+
             // OUTPUTS: the COLAV command, encounter and role of the best target
-            colav_speed_reduction_factor = srf_list[idx];
-            colav_heading_offset_deg     = hod_list[idx];
+            colav_speed_reduction_factor = speed_reduction_factor;
+            colav_heading_offset_deg     = heading_offset_deg;
             held_encounter_status        = enc_list[idx];
             held_role_status             = rol_list[idx];
 
@@ -629,6 +722,7 @@ void MODEL_IDENTIFIER::do_step(double current_time, double step_size)
             colav_heading_offset_deg     = 0.0;  // OUTPUT
             held_encounter_status        = 0;
             held_role_status             = 0;
+            list_action_idx              = -1;
 
             // No target ship is prioritized
             ship_priority_idx = -1;
