@@ -151,7 +151,7 @@ class CollisionAvoidanceCOLREGS(Fmi2Slave):
     
     
     # Give-way actions, least drastic first: (starboard turn from the route course [deg], speed factor)
-    ACTION_LIST = [(30.0, 1.0), (30.0, 0.5), (60.0, 1.0), (60.0, 0.5), (90.0, 1.0), (90.0, 0.5), (60.0, 0.0)]
+    ACTION_LIST = [(30.0, 1.0), (30.0, 0.5), (60.0, 1.0), (60.0, 0.5), (90.0, 1.0), (90.0, 0.5)]
 
 
     def predicted_passing_distance(self, heading_offset_deg, speed_factor, targets, p_own, p_tar_list, v_tar_list):

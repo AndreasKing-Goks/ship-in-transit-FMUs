@@ -157,9 +157,9 @@ static double dot2(const double a[2], const double b[2])
 static double rad2deg(double rad) { return rad * (180.0 / std::numbers::pi); }
 
 // Give-way actions, least drastic first: starboard turn from the route course [deg] and speed factor
-static const int ACTION_COUNT = 7;
+static const int ACTION_COUNT = 6;
 static const double ACTION_LIST[ACTION_COUNT][2] = {
-    {30.0, 1.0}, {30.0, 0.5}, {60.0, 1.0}, {60.0, 0.5}, {90.0, 1.0}, {90.0, 0.5}, {60.0, 0.0}};
+    {30.0, 1.0}, {30.0, 0.5}, {60.0, 1.0}, {60.0, 0.5}, {90.0, 1.0}, {90.0, 0.5}};
 
 double MODEL_IDENTIFIER::predicted_passing_distance(double heading_offset_deg, double speed_factor,
                                                     const std::vector<int>& targets, const double p_own[2])
